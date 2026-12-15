@@ -1,0 +1,108 @@
+{
+ "title": "Demo transcript (fake captions mode)",
+ "channel": "Caption Miner",
+ "cues": [
+  {
+   "start": 1.0,
+   "end": 5.84,
+   "text": "大家好，欢迎回到我的频道。"
+  },
+  {
+   "start": 6.24,
+   "end": 10.8,
+   "text": "今天我们一起去市场买菜。"
+  },
+  {
+   "start": 11.2,
+   "end": 15.76,
+   "text": "这个西红柿看起来很新鲜。"
+  },
+  {
+   "start": 16.16,
+   "end": 20.44,
+   "text": "老板，这个多少钱一斤？"
+  },
+  {
+   "start": 20.84,
+   "end": 25.4,
+   "text": "太贵了，能不能便宜一点？"
+  },
+  {
+   "start": 25.8,
+   "end": 29.52,
+   "text": "好吧，那我买两斤。"
+  },
+  {
+   "start": 29.92,
+   "end": 34.76,
+   "text": "买完菜以后，我们回家做饭。"
+  },
+  {
+   "start": 35.16,
+   "end": 39.72,
+   "text": "我最喜欢吃妈妈做的饺子。"
+  },
+  {
+   "start": 40.12,
+   "end": 46.08,
+   "text": "如果你喜欢这个视频，请点赞和订阅。"
+  },
+  {
+   "start": 46.48,
+   "end": 49.36,
+   "text": "我们下次见！"
+  }
+ ],
+ "english": [
+  {
+   "start": 1.1,
+   "end": 5.74,
+   "text": "Hi everyone, welcome back to my channel."
+  },
+  {
+   "start": 6.34,
+   "end": 10.7,
+   "text": "Today let's go to the market together to buy groceries."
+  },
+  {
+   "start": 11.3,
+   "end": 15.66,
+   "text": "These tomatoes look really fresh."
+  },
+  {
+   "start": 16.26,
+   "end": 20.34,
+   "text": "Boss, how much is this per jin?"
+  },
+  {
+   "start": 20.94,
+   "end": 25.3,
+   "text": "Too expensive, can you make it a bit cheaper?"
+  },
+  {
+   "start": 25.9,
+   "end": 29.42,
+   "text": "Okay, then I'll buy two jin."
+  },
+  {
+   "start": 30.02,
+   "end": 34.66,
+   "text": "After buying groceries, we go home and cook."
+  },
+  {
+   "start": 35.26,
+   "end": 39.62,
+   "text": "My favorite food is the dumplings my mom makes."
+  },
+  {
+   "start": 40.22,
+   "end": 45.98,
+   "text": "If you like this video, please like and subscribe."
+  },
+  {
+   "start": 46.58,
+   "end": 49.26,
+   "text": "See you next time!"
+  }
+ ]
+}

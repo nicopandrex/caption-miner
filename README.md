@@ -1,5 +1,7 @@
 # Caption Miner - Language Learning Sentence Mining Tool
 
+> **Web app version:** [`webapp/`](webapp/README.md) is a phone-friendly web app (add it to your iPhone home screen) with YouTube search, captions under the video, tap-to-define and cloze cards for AnkiMobile. Start there if you don't want the Chrome extension.
+
 YouTube-first language learning Chrome extension with backend sync for audio clips and card management. Chinese support initially; architected for Spanish later.
 
 ---
