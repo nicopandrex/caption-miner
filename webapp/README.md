@@ -56,10 +56,10 @@ without rebuilding.
 
 **yt-dlp and ffmpeg.** Audio clips and downloaded videos use
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg. ffmpeg comes with
-`npm install`. yt-dlp is used from your PATH if you have it; otherwise the
-server downloads the latest release into `webapp/bin/` the first time it
-starts. To update it later, delete `webapp/bin/` (or run `yt-dlp -U` if it's
-your own copy).
+`npm install`. yt-dlp is used from your PATH if it's a current version
+(2025.11 or later); otherwise the server downloads the latest release into
+`webapp/bin/` and updates that copy each time it starts, since YouTube breaks
+old versions every few weeks.
 
 **Where things are kept.** Cards, the card layout and audio clips live in
 `webapp/data/` (`store.json` and `media/`). Back that folder up if you care

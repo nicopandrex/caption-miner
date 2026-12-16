@@ -30,30 +30,63 @@ function releaseAsset(): string {
 }
 
 let ytDlpPromise: Promise<string> | null = null;
+/** Whether the chosen yt-dlp understands --js-runtimes (2025.11 and later). */
+let hasJsRuntimes = true;
 
-/** Path of a working yt-dlp, downloading the standalone build if needed. */
+/**
+ * Does this yt-dlp run, and is it new enough? YouTube changes often, and
+ * versions from before late 2025 can neither take --js-runtimes nor get most
+ * videos any more, so an old copy on PATH is passed over for our own.
+ */
+async function check(cmd: string): Promise<'ok' | 'old' | 'missing'> {
+  try {
+    const { stdout } = await run(cmd, ['--help'], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
+    return stdout.includes('--js-runtimes') ? 'ok' : 'old';
+  } catch {
+    return 'missing';
+  }
+}
+
+async function download(dest: string): Promise<void> {
+  const url = `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${releaseAsset()}`;
+  console.log(`Downloading yt-dlp from ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Couldn't download yt-dlp (${res.status}). Install a current version yourself: https://github.com/yt-dlp/yt-dlp#installation`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.part`;
+  fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+  fs.chmodSync(tmp, 0o755);
+  fs.renameSync(tmp, dest);
+  console.log(`yt-dlp saved to ${dest}`);
+}
+
+/** Path of a working, current yt-dlp, downloading the standalone build if needed. */
 export function ytDlpPath(): Promise<string> {
   ytDlpPromise ??= (async () => {
-    const candidates = [process.env.YT_DLP, 'yt-dlp', path.join(ROOT, 'bin', releaseAsset())].filter(Boolean) as string[];
-    for (const c of candidates) {
-      try {
-        await run(c, ['--version'], { timeout: 20_000 });
-        return c;
-      } catch {
-        /* try the next one */
-      }
+    const own = path.join(ROOT, 'bin', releaseAsset());
+    const old: string[] = [];
+    for (const c of [process.env.YT_DLP, 'yt-dlp'].filter(Boolean) as string[]) {
+      const r = await check(c);
+      if (r === 'ok') return c;
+      if (r === 'old') old.push(c);
     }
-    const dest = path.join(ROOT, 'bin', releaseAsset());
-    const url = `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${releaseAsset()}`;
-    console.log(`yt-dlp not found; downloading ${url}`);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Couldn't download yt-dlp (${res.status}). Install it yourself: https://github.com/yt-dlp/yt-dlp#installation`);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-    fs.chmodSync(dest, 0o755);
-    await run(dest, ['--version'], { timeout: 30_000 });
-    console.log(`yt-dlp saved to ${dest}`);
-    return dest;
+    if (old.length) console.log(`The yt-dlp on this computer (${old[0]}) is too old for YouTube; using the app's own copy instead.`);
+    if (fs.existsSync(own)) {
+      // Keep our copy current: YouTube breaks old versions every few weeks.
+      await runTool(own, ['-U'], undefined, 120_000).catch((e) => console.log(`yt-dlp update check failed: ${e.message}`));
+      if ((await check(own)) === 'ok') return own;
+    }
+    try {
+      await download(own);
+      if ((await check(own)) === 'ok') return own;
+    } catch (e) {
+      // No internet to GitHub: an old yt-dlp is better than none.
+      if (!old.length) throw e;
+      console.log(`${(e as Error).message}. Falling back to ${old[0]}.`);
+    }
+    if (!old.length) throw new Error("The downloaded yt-dlp doesn't run. Install it yourself: https://github.com/yt-dlp/yt-dlp#installation");
+    hasJsRuntimes = false;
+    return old[0];
   })().catch((e) => {
     ytDlpPromise = null;
     throw e;
@@ -67,7 +100,9 @@ export function ytDlpPath(): Promise<string> {
  * this same node binary.
  */
 export function ytDlpBaseArgs(): string[] {
-  const args = ['--no-warnings', '--no-playlist', '--no-progress', '--js-runtimes', `node:${process.execPath}`, '--ffmpeg-location', ffmpegPath()];
+  const args = ['--no-warnings', '--no-playlist', '--no-progress'];
+  if (hasJsRuntimes) args.push('--js-runtimes', `node:${process.execPath}`);
+  args.push('--ffmpeg-location', ffmpegPath());
   if (process.env.YT_COOKIES_FILE) args.push('--cookies', process.env.YT_COOKIES_FILE);
   return args;
 }
@@ -117,7 +152,8 @@ export function runTool(cmd: string, args: string[], onLine?: (line: string) => 
 }
 
 export async function ytDlp(args: string[], onLine?: (l: string) => void, timeoutMs?: number) {
-  return runTool(await ytDlpPath(), [...ytDlpBaseArgs(), ...args], onLine, timeoutMs);
+  const cmd = await ytDlpPath();
+  return runTool(cmd, [...ytDlpBaseArgs(), ...args], onLine, timeoutMs);
 }
 
 export const ffmpeg = (args: string[], timeoutMs = 120_000) => runTool(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...args], undefined, timeoutMs);
