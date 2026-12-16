@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { buildFields, clozeCount, clozeRuns, defaultHint, fmtTime } from '../lib/card-fields';
+import { buildFields, clozeCount, clozeRuns, defaultHint, fmtTime, type ClozeRun } from '../lib/card-fields';
+import { api } from '../lib/api';
 import { cardsApi, useCardsState } from '../lib/cards';
 import { updateSettings, useSettings } from '../lib/store';
 import type { Token, Transcript } from '../lib/types';
@@ -29,6 +30,8 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Hints the user typed, by the key of the run's first token.
   const [hintEdits, setHintEdits] = useState<Record<string, string>>({});
+  // Whole-phrase meanings by phrase text: null while loading or if none.
+  const [phraseMeanings, setPhraseMeanings] = useState<Record<string, { meaning: string; alternatives: string[] } | null>>({});
   const [translation, setTranslation] = useState('');
   const [notes, setNotes] = useState('');
   const [deck, setDeck] = useState(settings.defaultDeck);
@@ -64,13 +67,29 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
   const pickedIdx = new Set(flat.flatMap((f, i) => (picked.has(f.key) ? [i] : [])));
   const runs = clozeRuns(tokens, pickedIdx, transcript.dict);
   const runKeys = runs.map((r) => flat[r.from].key);
-  const hints = runs.map((r, k) => hintEdits[runKeys[k]] ?? defaultHint(r, settings.hint));
+  // Set phrases: a blank of several words gets one meaning for the whole
+  // phrase (dictionary or machine translation) instead of "a + b + c".
+  const phraseOf = (r: ClozeRun) => (r.meanings.length > 1 ? phraseMeanings[r.text]?.meaning : undefined);
+  const phrases = runs.map(phraseOf);
+  const hints = runs.map((r, k) => hintEdits[runKeys[k]] ?? ((settings.hint === 'meaning' && phrases[k]) || defaultHint(r, settings.hint)));
+  const runTexts = runs.filter((r) => r.meanings.length > 1).map((r) => r.text).join('|');
+  useEffect(() => {
+    for (const text of runTexts ? runTexts.split('|') : []) {
+      if (text in phraseMeanings) continue;
+      setPhraseMeanings((m) => ({ ...m, [text]: null }));
+      api
+        .phrase(text)
+        .then((p) => setPhraseMeanings((m) => ({ ...m, [text]: p ? { meaning: p.meaning, alternatives: p.alternatives ?? [] } : null })))
+        .catch(() => {});
+    }
+  }, [runTexts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fields = target
     ? buildFields({
         tokens,
         runs,
         hints,
+        phrases,
         numbering: settings.numbering,
         translation,
         notes,
@@ -165,15 +184,33 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
           )}
         </div>
 
-        {runs.map((r, k) => (
-          <label key={runKeys[k]} className="field hint-field">
-            <span>
-              Hint for <b lang="zh">{r.text}</b>
-              {settings.numbering === 'separate' && runs.length > 1 && <span className="muted"> (card {k + 1})</span>}
-            </span>
-            <input value={hints[k]} placeholder="No hint: shows […]" onChange={(e) => setHintEdits((h) => ({ ...h, [runKeys[k]]: e.target.value }))} />
-          </label>
-        ))}
+        {runs.map((r, k) => {
+          // For a phrase: the whole-phrase meaning, other translations, and the
+          // word-by-word version, as one-tap choices.
+          const ph = r.meanings.length > 1 ? phraseMeanings[r.text] : undefined;
+          const choices = ph ? [...new Set([ph.meaning, ...ph.alternatives, defaultHint(r, 'meaning')])].filter(Boolean) : [];
+          return (
+            <div key={runKeys[k]} className="hint-block">
+              <label className="field hint-field">
+                <span>
+                  Hint for <b lang="zh">{r.text}</b>
+                  {settings.numbering === 'separate' && runs.length > 1 && <span className="muted"> (card {k + 1})</span>}
+                  {ph === null && r.text in phraseMeanings && <span className="muted"> · translating…</span>}
+                </span>
+                <input value={hints[k]} placeholder="No hint: shows […]" onChange={(e) => setHintEdits((h) => ({ ...h, [runKeys[k]]: e.target.value }))} />
+              </label>
+              {choices.length > 1 && (
+                <div className="hint-choices">
+                  {choices.map((c) => (
+                    <button key={c} type="button" className={`hint-choice ${c === hints[k] ? 'on' : ''}`} onClick={() => setHintEdits((h) => ({ ...h, [runKeys[k]]: c }))}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
 
         {runs.length > 1 && (
           <div className="opts">

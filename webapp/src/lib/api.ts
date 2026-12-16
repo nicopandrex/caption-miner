@@ -25,6 +25,8 @@ export const api = {
     get<{ suggestions: string[] }>(`/api/suggest?q=${encodeURIComponent(q)}`, signal).then((r) => r.suggestions),
   transcript: (id: string, lang?: string, signal?: AbortSignal) =>
     get<Transcript>(`/api/transcript/${encodeURIComponent(id)}${lang ? `?lang=${encodeURIComponent(lang)}` : ''}`, signal),
+  phrase: (q: string) =>
+    get<{ phrase: { text: string; meaning: string; source: string; alternatives: string[] } | null }>(`/api/phrase?q=${encodeURIComponent(q)}`).then((r) => r.phrase),
   lookup: (w: string) => get<{ word: string; entry: DictEntry | null; tokens: Token[] }>(`/api/lookup?w=${encodeURIComponent(w)}`),
 };
 

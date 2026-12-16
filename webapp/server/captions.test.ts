@@ -124,3 +124,10 @@ test('a pinyin-only "Chinese" track is recognised', async () => {
   assert.equal(isPinyinOnly([cue('大家好'), cue('我是车厘子')]), false);
   assert.equal(isPinyinOnly([cue('OK'), cue('我是车厘子'), cue('大家好')]), false);
 });
+
+test('machine translations are tidied into hints', async () => {
+  const { tidy } = await import('./translate.ts');
+  assert.equal(tidy('Cut to the chase.'), 'cut to the chase');
+  assert.equal(tidy('I see!'), 'I see');
+  assert.equal(tidy('a {{c1::b}}'), 'a c1 b');
+});

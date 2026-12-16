@@ -93,3 +93,12 @@ test('custom templates and layout normalisation', () => {
   assert.deepEqual(n.front, ['Text']);
   assert.deepEqual(n.back, DEFAULT_LAYOUT.back);
 });
+
+test('a set phrase puts its own meaning before the word breakdown', () => {
+  const tokens = [{ w: '话', p: 'huà' }, { w: '不', p: 'bù' }, { w: '说', p: 'shuō' }];
+  const dict = { 话: { p: 'huà', d: ['speech'] }, 不: { p: 'bù', d: ['not'] }, 说: { p: 'shuō', d: ['to say'] } };
+  const runs = clozeRuns(tokens, new Set([0, 1, 2]), dict);
+  const f = buildFields({ tokens, runs, hints: ['without further ado'], phrases: ['without further ado'], numbering: 'separate', translation: '', notes: '', videoId: 'x', videoTitle: 't', start: 0 });
+  assert.equal(f.Text, '{{c1::话不说::without further ado}}');
+  assert.ok(f.Meaning.startsWith('without further ado<br><small>话: speech'));
+});

@@ -317,3 +317,11 @@ textarea.code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .bar { width: 70%; height: 6px; background: var(--bg3); border-radius: 999px; overflow: hidden; margin: 6px 0; }
 .bar > div { height: 100%; background: var(--accent); transition: width 0.4s; }
 .row-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* One-tap hint choices under a phrase's hint field. */
+.hint-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
+.hint-choice {
+  background: #23262d; border: 1px solid #353a44; color: #d6dae2; border-radius: 999px;
+  padding: 5px 10px; font-size: 13px; max-width: 100%; text-align: left;
+}
+.hint-choice.on { border-color: #4f8cff; color: #fff; background: #1d2a44; }

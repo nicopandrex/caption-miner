@@ -17,6 +17,7 @@ import { buildApkg } from './anki.ts';
 import { cacheSize, clearCache, getVideoStatus, MEDIA_DIR, prepareVideo, VIDEO_DIR, videoFile } from './media.ts';
 import * as store from './store.ts';
 import { DATA_DIR, ytDlpPath } from './tools.ts';
+import { phraseMeaning } from './translate.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -81,6 +82,13 @@ app.get<{ Querystring: { w?: string } }>('/api/lookup', async (req, reply) => {
   const w = (req.query.w ?? '').trim();
   if (!w || w.length > 40) return fail(reply, 400, 'Missing word');
   return { word: w, entry: lookup(w), tokens: tokenize(w) };
+});
+
+// A meaning for a multi-word blank (dictionary, else machine translation).
+app.get<{ Querystring: { q?: string } }>('/api/phrase', async (req, reply) => {
+  const q = (req.query.q ?? '').trim();
+  if (!q || q.length > 60) return fail(reply, 400, 'Missing phrase');
+  return { phrase: await phraseMeaning(q) };
 });
 
 // ------------------------------- cards ------------------------------------

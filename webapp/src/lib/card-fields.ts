@@ -110,6 +110,8 @@ export interface FieldInput {
   tokens: Token[];
   runs: ClozeRun[];
   hints: string[];
+  /** A meaning for each run as a whole (set phrases), where one was found. */
+  phrases?: (string | undefined)[];
   numbering: ClozeNumbering;
   translation: string;
   notes: string;
@@ -120,14 +122,19 @@ export interface FieldInput {
 
 /** All of a new card's fields. Audio is left empty: the server fills it in. */
 export function buildFields(x: FieldInput): Fields {
-  const meanings = (run: ClozeRun) =>
+  const words = (run: ClozeRun) =>
     run.meanings.map((m) => (run.meanings.length > 1 ? `${esc(m.w)}: ` : '') + esc(m.d.map(cleanDefinition).filter(Boolean).slice(0, 3).join('; '))).join('<br>');
+  // A set phrase gets its own meaning first, then the word-by-word breakdown.
+  const meanings = (run: ClozeRun, k: number) => {
+    const phrase = x.phrases?.[k];
+    return phrase ? `${esc(phrase)}<br><small>${words(run)}</small>` : words(run);
+  };
   const t = Math.floor(x.start);
   return {
     Text: clozeText(x.tokens, x.runs, x.hints, x.numbering),
     Word: x.runs.map((r) => esc(r.text)).join('、'),
     Pinyin: x.runs.map((r) => esc(r.pinyin)).join(' / '),
-    Meaning: x.runs.length > 1 ? x.runs.map((r) => `<b>${esc(r.text)}</b> ${meanings(r)}`).join('<br>') : x.runs[0] ? meanings(x.runs[0]) : '',
+    Meaning: x.runs.length > 1 ? x.runs.map((r, k) => `<b>${esc(r.text)}</b> ${meanings(r, k)}`).join('<br>') : x.runs[0] ? meanings(x.runs[0], 0) : '',
     Sentence: esc(x.tokens.map((tk) => tk.w).join('')),
     SentencePinyin: esc(sentencePinyin(x.tokens)),
     Translation: esc(x.translation.trim()),
