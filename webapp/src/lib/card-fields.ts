@@ -69,8 +69,24 @@ export function cleanDefinition(d: string): string {
 export function defaultHint(run: ClozeRun, mode: ClozeHint): string {
   if (mode === 'pinyin') return run.pinyin;
   if (mode === 'none') return '';
+  // One word: its first few senses, since CC-CEDICT doesn't list the common
+  // one first (话 starts with "dialect"). Several words (when no phrase
+  // meaning was found): the first sense of each, joined.
+  if (run.meanings.length === 1) return firstSenses(run.meanings[0].d);
   const parts = run.meanings.map((m) => cleanDefinition(m.d[0] ?? '')).filter(Boolean);
   return parts.join(' + ');
+}
+
+/** Up to three senses, stopping before the hint gets longer than ~45 characters. */
+export function firstSenses(senses: string[], max = 3, maxLen = 45): string {
+  const out: string[] = [];
+  for (const d of senses) {
+    const c = cleanDefinition(d);
+    if (!c || out.includes(c)) continue;
+    if (out.length && (out.length >= max || [...out, c].join('; ').length > maxLen)) break;
+    out.push(c);
+  }
+  return out.join('; ');
 }
 
 const safeHint = (s: string) => s.replace(/::|\{\{|\}\}/g, ' ').trim();

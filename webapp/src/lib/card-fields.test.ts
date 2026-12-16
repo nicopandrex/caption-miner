@@ -27,6 +27,8 @@ test('runs group adjacent picks; default hint is the English meaning', () => {
   assert.equal(defaultHint(runs[0], 'none'), '');
   const joined = clozeRuns(tokens, new Set([2, 3]), dict);
   assert.equal(joined.length, 1);
+  const eat = clozeRuns(tokens, new Set([3]), dict);
+  assert.equal(defaultHint(eat[0], 'meaning'), 'to eat; to consume');
   assert.equal(defaultHint(joined[0], 'meaning'), 'to like; to be fond of + to eat');
 });
 
@@ -101,4 +103,13 @@ test('a set phrase puts its own meaning before the word breakdown', () => {
   const f = buildFields({ tokens, runs, hints: ['without further ado'], phrases: ['without further ado'], numbering: 'separate', translation: '', notes: '', videoId: 'x', videoTitle: 't', start: 0 });
   assert.equal(f.Text, '{{c1::话不说::without further ado}}');
   assert.ok(f.Meaning.startsWith('without further ado<br><small>话: speech'));
+});
+
+test('a single word hint takes its first few senses, kept short', async () => {
+  const { firstSenses } = await import('./card-fields.ts');
+  assert.equal(firstSenses(['dialect', 'language', 'spoken words', 'speech', 'talk']), 'dialect; language; spoken words');
+  assert.equal(firstSenses(['to persuade', 'to speak', 'to say']), 'to persuade; to speak; to say');
+  assert.equal(firstSenses(['a very long first definition that goes on and on', 'second']), 'a very long first definition that goes on and on');
+  assert.equal(firstSenses(['short', 'a rather long second sense of the word here']), 'short');
+  assert.equal(firstSenses(['CL:個|个[ge4]', 'to begin']), 'to begin');
 });
