@@ -162,6 +162,11 @@ function ExportSheet({
           <b>On the computer:</b> open the file with Anki (double-click it), then sync to get the cards on your phone.
         </p>
         <p>Exporting a card again updates it in Anki instead of making a copy. Review progress in Anki is kept.</p>
+        <p>
+          Imported cards into Anki before pictures were added (16 Dec 2026)? Tick <b>Merge note types</b> when importing this time, so your
+          existing cards get the picture field too. Otherwise Anki keeps them and puts new cards under a second note type, "Caption Miner
+          Cloze+".
+        </p>
       </div>
     </Sheet>
   );

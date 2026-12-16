@@ -75,6 +75,50 @@ export async function cutClip(id: string, start: number, end: number, out: strin
   ]);
 }
 
+// --------------------------------- frames ---------------------------------
+
+// Direct stream URLs from yt-dlp, so a frame can be read without downloading
+// the video. YouTube's URLs last about six hours; reuse one for two.
+const streamUrls = new Map<string, { at: number; url: Promise<string> }>();
+
+function streamUrl(id: string): Promise<string> {
+  const hit = streamUrls.get(id);
+  if (hit && Date.now() - hit.at < 2 * 60 * 60_000) return hit.url;
+  const url = ytDlp(['-g', '-f', 'bv*[height<=720][ext=mp4]/bv*[height<=720]/b[height<=720]/b', watchUrl(id)], undefined, 90_000).then((r) => {
+    const first = r.stdout.trim().split('\n')[0];
+    if (!/^https?:/.test(first)) throw new Error('yt-dlp gave no video URL');
+    return first;
+  });
+  streamUrls.set(id, { at: Date.now(), url });
+  url.catch(() => streamUrls.delete(id));
+  return url;
+}
+
+/**
+ * Save the video frame at `time` seconds as a jpeg at `out`, at most 640 px
+ * wide. Uses the downloaded video if there is one; otherwise ffmpeg reads
+ * just that moment from YouTube's stream (a seek, not a download).
+ */
+export async function grabFrame(id: string, time: number, out: string): Promise<void> {
+  const t = Math.max(0, time).toFixed(3);
+  const encode = ['-frames:v', '1', '-vf', "scale='min(640,iw)':-2", '-q:v', '4', out];
+  const local = videoFile(id);
+  if (local) return void (await ffmpeg(['-ss', t, '-i', local, ...encode], 60_000));
+  if (fake()) {
+    // Fake mode: a test pattern with a running clock.
+    return void (await ffmpeg(['-f', 'lavfi', '-i', `testsrc=size=640x360:rate=1:duration=${Math.ceil(time) + 2}`, '-ss', t, ...encode], 60_000));
+  }
+  try {
+    await ffmpeg(['-ss', t, '-i', await streamUrl(id), ...encode], 90_000);
+  } catch (e) {
+    // An expired or refused URL: fetch a fresh one and try once more.
+    streamUrls.delete(id);
+    await ffmpeg(['-ss', t, '-i', await streamUrl(id), ...encode], 90_000).catch(() => {
+      throw e;
+    });
+  }
+}
+
 // --------------------------------- video ----------------------------------
 
 export interface VideoStatus {

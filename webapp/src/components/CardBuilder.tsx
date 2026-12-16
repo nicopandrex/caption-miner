@@ -242,7 +242,7 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
             </div>
             {n > 1 && <p className="muted small">This makes {n} cards, one per blank. Tap c1, c2… to see each.</p>}
             <CardView layout={layout} fields={{ ...fields, Audio: '' }} side={side} ord={Math.min(ord, n)} />
-            {side === 'back' && <p className="muted small center">The audio clip is added when you save.</p>}
+            <p className="muted small center">The picture and audio clip are added when you save.</p>
           </div>
         )}
 

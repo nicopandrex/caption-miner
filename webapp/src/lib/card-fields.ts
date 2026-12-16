@@ -157,6 +157,7 @@ export function buildFields(x: FieldInput): Fields {
     Audio: '',
     Source: `<a href="https://youtu.be/${x.videoId}?t=${t}">${esc(x.videoTitle || 'YouTube')}</a> · ${fmtTime(t)}`,
     Notes: esc(x.notes.trim()).replace(/\n/g, '<br>'),
+    Image: '',
   };
 }
 

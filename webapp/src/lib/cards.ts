@@ -44,7 +44,7 @@ const subscribe = (l: () => void) => {
 let pollTimer = 0;
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (state.cards.some((c) => c.audio.state === 'pending')) pollTimer = window.setTimeout(refresh, 1500);
+  if (state.cards.some((c) => c.audio.state === 'pending' || c.image?.state === 'pending')) pollTimer = window.setTimeout(refresh, 1500);
 }
 
 export async function refresh() {
@@ -71,6 +71,9 @@ const replaceCard = (card: Card) => {
 export const cardsApi = {
   create: async (c: NewCard) => replaceCard((await req<{ card: Card }>('POST', '/api/cards', c)).card),
   update: async (id: string, patch: Partial<Card>) => replaceCard((await req<{ card: Card }>('PUT', `/api/cards/${id}`, patch)).card),
+  /** Take the picture again, at `time` seconds if given. */
+  retakeImage: async (id: string, time?: number) => replaceCard((await req<{ card: Card }>('POST', `/api/cards/${id}/image`, { time })).card),
+  removeImage: async (id: string) => replaceCard((await req<{ card: Card }>('DELETE', `/api/cards/${id}/image`)).card),
   recutAudio: async (id: string) => replaceCard((await req<{ card: Card }>('POST', `/api/cards/${id}/audio`)).card),
   remove: async (id: string) => {
     await req('DELETE', `/api/cards/${id}`);

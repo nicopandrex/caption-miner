@@ -14,10 +14,14 @@ export function CardView({ layout, fields, side, ord = 1, autoplay = false }: { 
 
   const html = useMemo(() => {
     const r = renderCard(layout, fields, ord);
-    return (side === 'front' ? r.front : r.back).replace(
-      /\[sound:([^\]]+)\]/g,
-      (_m, f) => `<button type="button" class="cm-play" data-sound="${f.replace(/"/g, '&quot;')}" aria-label="Play audio">▶</button>`,
-    );
+    return (side === 'front' ? r.front : r.back)
+      .replace(
+        /\[sound:([^\]]+)\]/g,
+        (_m, f) => `<button type="button" class="cm-play" data-sound="${f.replace(/"/g, '&quot;')}" aria-label="Play audio">▶</button>`,
+      )
+      // Card pictures are plain file names (as Anki stores them); in the app
+      // they're served from the media folder.
+      .replace(/(<img\b[^>]*\ssrc=)(["']?)(?!https?:|data:|\/)([^"'\s>]+)\2/gi, (_m, pre, q, f) => `${pre}"${mediaUrl(f)}"`);
   }, [layout, fields, side, ord]);
 
   // Scope the layout's CSS: ".card" → this preview, everything else nested in it.

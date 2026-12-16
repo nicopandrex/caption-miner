@@ -5,6 +5,11 @@ import { DEFAULT_LAYOUT, FIELD_LABELS, layoutProblem, templatesFor } from '../li
 import { navigate } from '../lib/router';
 import { FIELD_NAMES, type Block, type Fields, type Layout } from '../lib/types';
 
+// A stand-in for the video frame in the preview.
+const SAMPLE_IMAGE = `data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#6b8fb5'/><stop offset='1' stop-color='#d9a066'/></linearGradient></defs><rect width='640' height='360' fill='url(#g)'/><text x='320' y='195' font-size='34' text-anchor='middle' fill='white' font-family='sans-serif'>Picture from the video</text></svg>",
+)}`;
+
 const SAMPLE: Fields = {
   Text: '我最{{c1::喜欢::to like; to be fond of}}吃妈妈做的饺子。',
   Word: '喜欢',
@@ -16,6 +21,7 @@ const SAMPLE: Fields = {
   Audio: '[sound:sample.mp3]',
   Source: '<a href="https://youtu.be/">Sample video</a> · 0:42',
   Notes: '',
+  Image: `<img src="${SAMPLE_IMAGE}">`,
 };
 
 const ALL_BLOCKS: Block[] = [...FIELD_NAMES, 'Divider'];

@@ -4,13 +4,15 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeLayout } from '../src/lib/layout.ts';
+import { addImageToLayout, normalizeLayout } from '../src/lib/layout.ts';
 import { FIELD_NAMES, type Card, type Fields, type Layout, type NewCard } from '../src/lib/types.ts';
-import { cutClip, friendly, MEDIA_DIR } from './media.ts';
+import { cutClip, friendly, grabFrame, MEDIA_DIR } from './media.ts';
 import { DATA_DIR } from './tools.ts';
 
 interface StoreFile {
   version: 1;
+  /** 2: layouts have been given the picture block (once). */
+  layoutRev?: number;
   cards: Card[];
   layout: Layout;
 }
@@ -20,7 +22,13 @@ const FILE = path.join(DATA_DIR, 'store.json');
 function load(): StoreFile {
   try {
     const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    return { version: 1, cards: Array.isArray(raw.cards) ? raw.cards : [], layout: normalizeLayout(raw.layout) };
+    const layout = normalizeLayout(raw.layout);
+    return {
+      version: 1,
+      layoutRev: 2,
+      cards: Array.isArray(raw.cards) ? raw.cards : [],
+      layout: (raw.layoutRev ?? 1) < 2 ? addImageToLayout(layout) : layout,
+    };
   } catch (e: any) {
     if (e.code !== 'ENOENT') {
       // Keep the unreadable file rather than overwrite it.
@@ -28,13 +36,17 @@ function load(): StoreFile {
       fs.copyFileSync(FILE, bad);
       console.error(`store.json could not be read (${e.message}); copied it to ${bad} and started empty.`);
     }
-    return { version: 1, cards: [], layout: normalizeLayout(undefined) };
+    return { version: 1, layoutRev: 2, cards: [], layout: normalizeLayout(undefined) };
   }
 }
 
 let db: StoreFile = load();
 // Audio jobs that were running when the server stopped never finished.
-for (const c of db.cards) if (c.audio.state === 'pending') c.audio = { state: 'none' };
+for (const c of db.cards) {
+  if (c.audio.state === 'pending') c.audio = { state: 'none' };
+  if (c.image?.state === 'pending') c.image = { state: 'none' };
+  c.fields.Image ??= '';
+}
 
 let saveTimer: NodeJS.Timeout | null = null;
 function save() {
@@ -93,11 +105,18 @@ export function createCard(input: Partial<NewCard>, withAudio = true): Card {
     clipEnd: num(input.clipEnd, end + 0.35),
     fields: cleanFields(input.fields),
     audio: { state: 'none' },
+    image: { state: 'none' },
+    // The middle of the line: past any scene cut at its start.
+    imageTime: num(input.imageTime, start + (end - start) / 2),
   };
   card.fields.Audio = '';
+  card.fields.Image = '';
   db.cards.unshift(card);
   save();
-  if (withAudio) makeAudio(card.id);
+  if (withAudio) {
+    makeAudio(card.id);
+    makeImage(card.id);
+  }
   return card;
 }
 
@@ -105,15 +124,20 @@ export function createCard(input: Partial<NewCard>, withAudio = true): Card {
 export function updateCard(id: string, patch: Partial<Card>): Card {
   const card = getCard(id);
   if (!card) throw new Error('No such card');
-  if (patch.fields) card.fields = cleanFields(patch.fields, card.fields);
+  // Audio and Image belong to the server (the files it cut); an edit sent
+  // while they were still being made must not blank them.
+  if (patch.fields) card.fields = { ...cleanFields(patch.fields, card.fields), Audio: card.fields.Audio, Image: card.fields.Image ?? '' };
   if (typeof patch.deck === 'string' && patch.deck.trim()) card.deck = patch.deck.trim();
   const clipChanged =
     (typeof patch.clipStart === 'number' && patch.clipStart !== card.clipStart) || (typeof patch.clipEnd === 'number' && patch.clipEnd !== card.clipEnd);
   card.clipStart = Math.max(0, num(patch.clipStart, card.clipStart));
   card.clipEnd = Math.max(card.clipStart + 0.3, num(patch.clipEnd, card.clipEnd));
+  const imageChanged = typeof patch.imageTime === 'number' && patch.imageTime !== card.imageTime;
+  if (imageChanged) card.imageTime = Math.max(0, patch.imageTime!);
   card.updatedAt = Date.now();
   save();
   if (clipChanged) makeAudio(id);
+  if (imageChanged) makeImage(id);
   return card;
 }
 
@@ -121,7 +145,7 @@ export function deleteCard(id: string): boolean {
   const card = getCard(id);
   if (!card) return false;
   db.cards = db.cards.filter((c) => c.id !== id);
-  if (card.audio.file) fs.rmSync(path.join(MEDIA_DIR, card.audio.file), { force: true });
+  for (const f of [card.audio.file, card.image?.file]) if (f) fs.rmSync(path.join(MEDIA_DIR, f), { force: true });
   save();
   return true;
 }
@@ -161,6 +185,48 @@ export function makeAudio(id: string): void {
       c.audio = { ...c.audio, state: 'error', error: friendly(e.message) };
       save();
     });
+}
+
+/**
+ * Grab (or re-grab) a card's frame in the background, like makeAudio: a new
+ * file name each time so Anki takes the new picture on re-import.
+ */
+export function makeImage(id: string): void {
+  const card = getCard(id);
+  if (!card) return;
+  card.imageTime ??= card.start + (card.end - card.start) / 2;
+  const file = `cm-${card.id}-${Date.now().toString(36)}.jpg`;
+  card.image = { ...card.image, state: 'pending', error: undefined };
+  save();
+  grabFrame(card.videoId, card.imageTime, path.join(MEDIA_DIR, file))
+    .then(() => {
+      const c = getCard(id);
+      if (!c) return fs.rmSync(path.join(MEDIA_DIR, file), { force: true });
+      if (c.image?.file && c.image.file !== file) fs.rmSync(path.join(MEDIA_DIR, c.image.file), { force: true });
+      c.image = { state: 'ready', file };
+      c.fields.Image = `<img src="${file}">`;
+      c.updatedAt = Date.now();
+      save();
+    })
+    .catch((e: Error) => {
+      fs.rmSync(path.join(MEDIA_DIR, file), { force: true });
+      const c = getCard(id);
+      if (!c) return;
+      c.image = { ...c.image, state: 'error', error: friendly(e.message) };
+      save();
+    });
+}
+
+/** Take the picture off a card. */
+export function removeImage(id: string): Card {
+  const card = getCard(id);
+  if (!card) throw new Error('No such card');
+  if (card.image?.file) fs.rmSync(path.join(MEDIA_DIR, card.image.file), { force: true });
+  card.image = { state: 'none' };
+  card.fields.Image = '';
+  card.updatedAt = Date.now();
+  save();
+  return card;
 }
 
 export const decks = () => [...new Set(db.cards.map((c) => c.deck))].sort();

@@ -29,14 +29,15 @@ export function CardEditPage({ id, onToast }: { id: string; onToast: (m: string)
     }
   }, [card?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (card && fields && fields.Audio !== card.fields.Audio) setFields({ ...fields, Audio: card.fields.Audio });
-  }, [card?.fields.Audio]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (card && fields && (fields.Audio !== card.fields.Audio || fields.Image !== card.fields.Image))
+      setFields({ ...fields, Audio: card.fields.Audio, Image: card.fields.Image ?? '' });
+  }, [card?.fields.Audio, card?.fields.Image]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!card || !fields) {
     return <div className="page">{loaded ? <p>Card not found.</p> : <div className="spinner" />}</div>;
   }
 
-  const dirty = deck !== card.deck || FIELD_NAMES.some((n) => n !== 'Audio' && fields[n] !== card.fields[n]);
+  const dirty = deck !== card.deck || FIELD_NAMES.some((n) => n !== 'Audio' && n !== 'Image' && fields[n] !== card.fields[n]);
   const n = Math.max(1, clozeCount(fields.Text));
 
   const save = async () => {
@@ -98,6 +99,54 @@ export function CardEditPage({ id, onToast }: { id: string; onToast: (m: string)
       </div>
 
       <section className="group">
+        <h2>Picture</h2>
+        {(() => {
+          const img = card.image ?? { state: 'none' as const };
+          const at = card.imageTime ?? card.start + (card.end - card.start) / 2;
+          const retake = (t?: number) => cardsApi.retakeImage(card.id, t).catch((e) => onToast(e.message));
+          return (
+            <>
+              <div className="image-row">
+                {img.state === 'ready' && img.file && <img className="card-image" src={mediaUrl(img.file)} alt="Frame from the video" />}
+                {img.state === 'pending' && <span className="muted">Taking the picture…</span>}
+                {img.state === 'none' && <span className="muted">No picture.</span>}
+                {img.state === 'error' && <span className="warn">Picture failed: {img.error}</span>}
+              </div>
+              <div className="clip">
+                <div>
+                  <span className="muted small">Frame at {fmtClip(at)}</span>
+                  <div className="nudge">
+                    <button className="btn small" disabled={img.state === 'pending'} onClick={() => retake(Math.max(0, +(at - 1).toFixed(2)))}>
+                      −1s
+                    </button>
+                    <button className="btn small" disabled={img.state === 'pending'} onClick={() => retake(+(at + 1).toFixed(2))}>
+                      +1s
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <span className="muted small">&nbsp;</span>
+                  <div className="nudge">
+                    {img.state === 'ready' ? (
+                      <button className="btn small ghost" onClick={() => cardsApi.removeImage(card.id).catch((e) => onToast(e.message))}>
+                        Remove
+                      </button>
+                    ) : (
+                      img.state !== 'pending' && (
+                        <button className="btn small" onClick={() => retake()}>
+                          {img.state === 'none' ? 'Add picture' : 'Try again'}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
+          );
+        })()}
+      </section>
+
+      <section className="group">
         <h2>Audio</h2>
         <div className="audio-row">
           {card.audio.state === 'ready' && card.audio.file && <audio controls src={mediaUrl(card.audio.file)} preload="none" />}
@@ -153,7 +202,7 @@ export function CardEditPage({ id, onToast }: { id: string; onToast: (m: string)
             ))}
           </datalist>
         </label>
-        {FIELD_NAMES.filter((f) => f !== 'Audio').map((f) => (
+        {FIELD_NAMES.filter((f) => f !== 'Audio' && f !== 'Image').map((f) => (
           <label key={f} className="field">
             <span>
               {FIELD_LABELS[f]} <span className="muted">({f})</span>

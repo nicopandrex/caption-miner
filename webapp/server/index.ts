@@ -118,6 +118,24 @@ app.post<{ Params: { id: string } }>('/api/cards/:id/audio', async (req, reply) 
   return { card: store.getCard(req.params.id) };
 });
 
+// (Re-)take a card's picture, at a new time if one is given.
+app.post<{ Params: { id: string }; Body: { time?: number } }>('/api/cards/:id/image', async (req, reply) => {
+  const card = store.getCard(req.params.id);
+  if (!card) return fail(reply, 404, 'No such card');
+  const t = req.body?.time;
+  if (typeof t === 'number' && Number.isFinite(t) && t !== card.imageTime) store.updateCard(card.id, { imageTime: t });
+  else store.makeImage(card.id);
+  return { card: store.getCard(req.params.id) };
+});
+
+app.delete<{ Params: { id: string } }>('/api/cards/:id/image', async (req, reply) => {
+  try {
+    return { card: store.removeImage(req.params.id) };
+  } catch (e: any) {
+    return fail(reply, 404, e.message);
+  }
+});
+
 app.delete<{ Params: { id: string } }>('/api/cards/:id', async (req) => ({ ok: store.deleteCard(req.params.id) }));
 
 // Cards made by the first version of the app (kept in the phone's

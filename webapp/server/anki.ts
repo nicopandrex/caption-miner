@@ -151,16 +151,16 @@ export async function buildApkg(cards: Card[], layout: Layout, tags = 'caption-m
       ]);
       cardCount++;
     }
-    // Media: every [sound:x] in any field.
+    // Media: every [sound:x] and <img src="x"> in any field (local files
+    // only; a pasted web image stays a link).
     for (const f of flds) {
-      for (const m of f.matchAll(/\[sound:([^\]]+)\]/g)) {
-        const name = path.basename(m[1]);
+      const refs = [...f.matchAll(/\[sound:([^\]]+)\]/g), ...f.matchAll(/<img[^>]*\ssrc=["']?([^"'\s>]+)/gi)].map((m) => m[1]);
+      for (const ref of refs) {
+        if (/^(https?:|data:)/i.test(ref)) continue;
+        const name = path.basename(ref);
         if (Object.values(media).includes(name)) continue;
         const p = path.join(MEDIA_DIR, name);
-        if (!fs.existsSync(p)) {
-          missingAudio++;
-          continue;
-        }
+        if (!fs.existsSync(p)) continue;
         files[String(mediaN)] = fs.readFileSync(p);
         media[String(mediaN)] = name;
         mediaN++;

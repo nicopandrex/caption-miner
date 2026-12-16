@@ -82,6 +82,7 @@ export const FIELD_NAMES = [
   'Audio', // [sound:cm-....mp3], filled in by the server
   'Source', // link back to the moment in the video
   'Notes',
+  'Image', // <img src="cm-....jpg">, a frame from the video, filled in by the server
 ] as const;
 export type FieldName = (typeof FIELD_NAMES)[number];
 export type Fields = Record<FieldName, string>;
@@ -106,10 +107,14 @@ export interface Card {
   clipEnd: number;
   fields: Fields;
   audio: { state: AudioState; file?: string; error?: string };
+  /** The frame on the card (cards made before images have none). */
+  image?: { state: AudioState; file?: string; error?: string };
+  /** Where in the video the frame is taken, in seconds. */
+  imageTime?: number;
 }
 
 /** What the client sends to create a card; the server fills in the rest. */
-export type NewCard = Pick<Card, 'deck' | 'videoId' | 'videoTitle' | 'channel' | 'start' | 'end' | 'clipStart' | 'clipEnd' | 'fields'>;
+export type NewCard = Pick<Card, 'deck' | 'videoId' | 'videoTitle' | 'channel' | 'start' | 'end' | 'clipStart' | 'clipEnd' | 'fields'> & { imageTime?: number };
 
 export type Block = FieldName | 'Divider';
 

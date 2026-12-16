@@ -23,6 +23,7 @@ Tap a word, then **Make a card with this word**:
 
 | Front | Back |
 |---|---|
+| a picture from the video at that moment | the same picture |
 | 老板，这个**[how much?]**钱一斤？ | 老板，这个**多少**钱一斤？ |
 |  | 多少 · duōshǎo |
 |  | ▶ the audio clip (plays by itself) |
@@ -110,11 +111,18 @@ the Player setting (Settings → Watching) can make downloaded copies the defaul
 **Cards tab.** Every card you've made, by deck, marked once exported. Tap one
 to edit it: preview the front and back (each blank's card separately), change
 any field or the deck, nudge the audio clip's start and end by a quarter
-second and re-cut it, or delete the card.
+second and re-cut it, retake the picture a second earlier or later (or
+remove it), or delete the card.
+
+**Pictures.** Each new card gets a still from the middle of its line. If the
+video was downloaded, the frame comes from that file; otherwise ffmpeg reads
+just that moment from YouTube's stream, without downloading the video. Cards
+made before pictures existed get one from the editor's **Add picture**.
 
 **Layout** (Cards → Layout). Choose what's on the front and on the back:
-add, remove and reorder blocks (sentence with blank, word, word pinyin, word
-meaning, sentence pinyin, English, audio, notes, video link, divider), or
+add, remove and reorder blocks (picture, sentence with blank, word, word
+pinyin, word meaning, sentence pinyin, English, audio, notes, video link,
+divider), or
 switch to HTML and write the Anki templates yourself. The styling (CSS) is
 editable too, with a live preview. The layout goes into the exported note
 type, so Anki shows the cards just like the app does.
@@ -133,6 +141,12 @@ The deck is created if it doesn't exist. The note type is called **Caption
 Miner Cloze**. Exporting a card again updates its note in Anki rather than
 adding a duplicate, so it's safe to fix a card and re-export it. Your review
 history in Anki is kept.
+
+Pictures added an **Image** field to the note type. If you imported cards
+before that, tick **Merge note types** in Anki's import options once, so the
+existing note type gains the field. Without it, Anki leaves your existing
+cards alone and puts new ones under a second note type, "Caption Miner
+Cloze+".
 
 ## Development
 

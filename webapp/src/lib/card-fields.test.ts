@@ -78,7 +78,11 @@ test('renderTemplate: fields, conditionals, FrontSide', () => {
 test('default layout: front is the blank with its hint; back has word, pinyin, audio, English', () => {
   const fields = { Text: '我最{{c1::喜欢::to like}}吃饺子。', Word: '喜欢', Pinyin: 'xǐhuan', Audio: '[sound:a.mp3]', Translation: 'I like…', Source: '', Meaning: 'x' };
   const { front, back } = renderCard(DEFAULT_LAYOUT, fields);
-  assert.equal(front, '<div class="cm-text">我最<span class="cloze">[to like]</span>吃饺子。</div>');
+  // No picture: the Image block leaves nothing behind.
+  assert.equal(front.trim(), '<div class="cm-text">我最<span class="cloze">[to like]</span>吃饺子。</div>');
+  const pic = renderCard(DEFAULT_LAYOUT, { ...fields, Image: '<img src="cm-x.jpg">' });
+  assert.equal(pic.front, '<div class="cm-image"><img src="cm-x.jpg"></div>\n<div class="cm-text">我最<span class="cloze">[to like]</span>吃饺子。</div>');
+  assert.ok(pic.back.startsWith('<div class="cm-image"><img src="cm-x.jpg"></div>'));
   for (const part of ['<span class="cloze">喜欢</span>', 'cm-word">喜欢', 'cm-pinyin">xǐhuan', '[sound:a.mp3]', 'cm-translation">I like…', '<hr id="answer">']) {
     assert.ok(back.includes(part), part);
   }
@@ -112,4 +116,17 @@ test('a single word hint takes its first few senses, kept short', async () => {
   assert.equal(firstSenses(['a very long first definition that goes on and on', 'second']), 'a very long first definition that goes on and on');
   assert.equal(firstSenses(['short', 'a rather long second sense of the word here']), 'short');
   assert.equal(firstSenses(['CL:個|个[ge4]', 'to begin']), 'to begin');
+});
+
+test('layouts saved before pictures: the untouched default gains the picture', async () => {
+  const { addImageToLayout, IMAGE_CSS } = await import('./layout.ts');
+  const old = { ...DEFAULT_LAYOUT, front: ['Text'], back: ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'], css: '.card {}' } as typeof DEFAULT_LAYOUT;
+  const up = addImageToLayout(old);
+  assert.deepEqual(up.front, ['Image', 'Text']);
+  assert.equal(up.back[0], 'Image');
+  assert.ok(up.css.includes(IMAGE_CSS.trim()));
+  // A layout the user changed keeps its blocks (and only gains the CSS).
+  const mine = { ...old, front: ['Text', 'Translation'] } as typeof DEFAULT_LAYOUT;
+  assert.deepEqual(addImageToLayout(mine).front, ['Text', 'Translation']);
+  assert.equal(addImageToLayout(up).css, up.css);
 });

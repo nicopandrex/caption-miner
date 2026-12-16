@@ -4,6 +4,10 @@
 
 import { FIELD_NAMES, type Block, type FieldName, type Fields, type Layout } from './types';
 
+/** Styling for the video frame, also added to layouts saved before images existed. */
+export const IMAGE_CSS = `.cm-image img { display: block; max-width: 100%; max-height: 40vh; margin: 0 auto 6px; border-radius: 10px; }
+`;
+
 export const DEFAULT_CSS = `.card {
   font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-size: 22px;
@@ -26,14 +30,15 @@ export const DEFAULT_CSS = `.card {
 .nightMode .cm-translation, .night_mode .cm-translation { color: #aaa; }
 .cm-source { font-size: 13px; color: #999; margin-top: 16px; }
 .cm-notes { font-size: 15px; margin-top: 10px; }
-`;
+${IMAGE_CSS}`;
 
-// The default card: the picked word is the blank with its English meaning as
-// the hint; the back reveals it, adds the word and its pinyin, plays the
-// sentence audio and shows the English for the whole sentence.
+// The default card: a frame from the video above the sentence, where the
+// picked word is the blank with its English meaning as the hint; the back
+// reveals it, adds the word and its pinyin, plays the sentence audio and
+// shows the English for the whole sentence.
 export const DEFAULT_LAYOUT: Layout = {
-  front: ['Text'],
-  back: ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'],
+  front: ['Image', 'Text'],
+  back: ['Image', 'Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'],
   css: DEFAULT_CSS,
   custom: false,
   frontHtml: '',
@@ -51,6 +56,7 @@ export const FIELD_LABELS: Record<Block, string> = {
   Audio: 'Audio',
   Source: 'Video link',
   Notes: 'Notes',
+  Image: 'Picture from the video',
   Divider: '── Divider ──',
 };
 
@@ -86,6 +92,26 @@ export function layoutProblem(layout: Layout): string | null {
   if (!/\{\{cloze:Text\}\}/.test(qfmt)) return 'The front must include "Sentence with blank" ({{cloze:Text}}), or Anki makes no cards.';
   if (!/\{\{cloze:Text\}\}/.test(afmt)) return 'The back should include "Sentence with blank" too, so the answer shows the word in its sentence.';
   return null;
+}
+
+// The defaults before pictures were added, to recognise a layout nobody has
+// changed (and give it the picture) without touching one the user made.
+const OLD_DEFAULT_FRONT = ['Text'];
+const OLD_DEFAULT_BACK = ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'];
+
+/**
+ * Bring a layout saved before pictures existed up to date: an unchanged
+ * default gets the picture on both sides, and any layout gets its CSS.
+ */
+export function addImageToLayout(l: Layout): Layout {
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const out = { ...l };
+  if (!out.custom && same(out.front, OLD_DEFAULT_FRONT) && same(out.back, OLD_DEFAULT_BACK)) {
+    out.front = [...DEFAULT_LAYOUT.front];
+    out.back = [...DEFAULT_LAYOUT.back];
+  }
+  if (!out.css.includes('.cm-image')) out.css = `${out.css.trimEnd()}\n${IMAGE_CSS}`;
+  return out;
 }
 
 export function normalizeLayout(raw: Partial<Layout> | undefined): Layout {
@@ -126,7 +152,8 @@ export function renderTemplate(tpl: string, fields: Partial<Fields>, opts: { sid
   const section = /\{\{([#^])\s*([^}]+?)\s*\}\}([\s\S]*?)\{\{\/\s*\2\s*\}\}/;
   for (let guard = 0; guard < 100 && section.test(out); guard++) {
     out = out.replace(section, (_m, kind, name, inner) => {
-      const filled = stripHtml(val(name)).trim() !== '' || /\[sound:/.test(val(name));
+      // As in Anki, a field holding only a picture or a sound still counts.
+      const filled = stripHtml(val(name)).trim() !== '' || /\[sound:|<img\b/i.test(val(name));
       return (kind === '#') === filled ? inner : '';
     });
   }

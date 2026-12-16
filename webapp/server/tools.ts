@@ -122,7 +122,11 @@ export function runTool(cmd: string, args: string[], onLine?: (line: string) => 
     let stdout = '';
     let stderr = '';
     let buf = '';
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, timeoutMs);
     child.stdout.on('data', (d: Buffer) => {
       const s = d.toString();
       stdout += s;
@@ -143,6 +147,7 @@ export function runTool(cmd: string, args: string[], onLine?: (line: string) => 
     child.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) resolve({ stdout, stderr });
+      else if (timedOut) reject(new Error(`${path.basename(cmd)} took too long (over ${Math.round(timeoutMs / 1000)} s) and was stopped`));
       else {
         const last = stderr.trim().split('\n').filter((l) => !/^\s*$/.test(l)).pop() || `exit code ${code}`;
         reject(new Error(last.replace(/^ERROR:\s*/, '')));
