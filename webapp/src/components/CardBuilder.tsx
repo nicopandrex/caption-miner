@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { buildFields, clozeRuns, defaultHint, fmtTime } from '../lib/card-fields';
+import { buildFields, clozeCount, clozeRuns, defaultHint, fmtTime } from '../lib/card-fields';
 import { cardsApi, useCardsState } from '../lib/cards';
 import { updateSettings, useSettings } from '../lib/store';
 import type { Token, Transcript } from '../lib/types';
@@ -34,6 +34,8 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
   const [deck, setDeck] = useState(settings.defaultDeck);
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [saving, setSaving] = useState(false);
+  // Which cloze card (c1, c2…) the preview shows.
+  const [ord, setOrd] = useState(1);
 
   useEffect(() => {
     if (!target) return;
@@ -43,6 +45,7 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
     setHintEdits({});
     setNotes('');
     setSide('front');
+    setOrd(1);
     setDeck(settingsDeck());
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,11 +80,26 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
       })
     : null;
 
+  // With one card per blank, the preview follows the word tapped last, so
+  // tapping a second word visibly blanks it instead of only changing card 2.
+  const n = fields ? Math.max(1, clozeCount(fields.Text)) : 1;
+  const [lastTapped, setLastTapped] = useState<string | null>(null);
+  useEffect(() => {
+    if (n === 1) return setOrd(1);
+    const i = lastTapped ? flat.findIndex((f) => f.key === lastTapped) : -1;
+    const k = runs.findIndex((r) => i >= r.from && i <= r.to);
+    if (k >= 0) setOrd(k + 1);
+    else if (ord > n) setOrd(n);
+  }, [n, lastTapped]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggle = (key: string) =>
     setPicked((p) => {
       const n = new Set(p);
       if (n.has(key)) n.delete(key);
-      else n.add(key);
+      else {
+        n.add(key);
+        setLastTapped(key);
+      }
       return n;
     });
 
@@ -178,8 +196,15 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
               <button className={side === 'back' ? 'on' : ''} onClick={() => setSide('back')}>
                 Back
               </button>
+              {n > 1 &&
+                Array.from({ length: n }, (_, i) => (
+                  <button key={i} className={`num ${ord === i + 1 ? 'on' : ''}`} onClick={() => setOrd(i + 1)}>
+                    c{i + 1}
+                  </button>
+                ))}
             </div>
-            <CardView layout={layout} fields={{ ...fields, Audio: '' }} side={side} />
+            {n > 1 && <p className="muted small">This makes {n} cards, one per blank. Tap c1, c2… to see each.</p>}
+            <CardView layout={layout} fields={{ ...fields, Audio: '' }} side={side} ord={Math.min(ord, n)} />
             {side === 'back' && <p className="muted small center">The audio clip is added when you save.</p>}
           </div>
         )}

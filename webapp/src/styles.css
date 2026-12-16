@@ -87,6 +87,10 @@ h2.section { font-size: 15px; color: var(--muted); text-transform: uppercase; le
   background: #3a1f24; border: 1px solid #5b2a31; color: #ffd6d6; border-radius: 10px;
   padding: 10px 12px; font-size: 14px; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
 }
+.notice-box {
+  background: #2e2a1a; border: 1px solid #5a4d22; color: #f5e6b8; border-radius: 10px;
+  padding: 10px 12px; font-size: 14px; margin: 0 0 10px; line-height: 1.4;
+}
 
 /* ---------- search ---------- */
 .search-bar { display: flex; gap: 8px; position: relative; }

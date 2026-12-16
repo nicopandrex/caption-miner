@@ -116,3 +116,11 @@ test('buildLines tokenises lines and attaches English', () => {
   assert.equal(lines[0].en, 'Hello');
   assert.deepEqual(lines[0].tokens, [{ w: '你好', p: 'nǐ hǎo' }]);
 });
+
+test('a pinyin-only "Chinese" track is recognised', async () => {
+  const { isPinyinOnly } = await import('./transcript.ts');
+  const cue = (text: string) => ({ start: 0, end: 1, text });
+  assert.equal(isPinyinOnly([cue('hā lóu ， dà jiā hǎo'), cue('wǒ shì chē lí zi')]), true);
+  assert.equal(isPinyinOnly([cue('大家好'), cue('我是车厘子')]), false);
+  assert.equal(isPinyinOnly([cue('OK'), cue('我是车厘子'), cue('大家好')]), false);
+});

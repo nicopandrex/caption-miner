@@ -24,6 +24,21 @@ export interface Transcript {
   lines: Line[];
   dict: Record<string, DictEntry>;
   source: string;
+  /** 'pinyin': the only Chinese captions are written in pinyin, not characters. */
+  notice?: 'pinyin';
+}
+
+const HAN = /\p{Script=Han}/u;
+
+/**
+ * Some channels upload pinyin under a "Chinese" track and burn the characters
+ * into the picture. Such a track has (next to) no Han characters at all.
+ */
+export function isPinyinOnly(cues: Cue[]): boolean {
+  const withText = cues.filter((c) => c.text.trim());
+  if (!withText.length) return false;
+  const han = withText.filter((c) => HAN.test(c.text)).length;
+  return han / withText.length < 0.2 && withText.some((c) => /[a-zü]/i.test(c.text));
 }
 
 export function buildLines(cues: Cue[], english: Cue[] | null, auto: boolean): Line[] {
@@ -41,8 +56,30 @@ export async function getTranscript(videoId: string, lang?: string): Promise<Tra
   if (hit && Date.now() - hit.at < TTL) return hit.value;
 
   const video: VideoCaptions = process.env.CM_FAKE_CAPTIONS ? fakeVideo() : await getVideoCaptions(videoId);
-  const track = chooseTrack(video.tracks, lang)!;
-  const cues = await track.fetchCues();
+  let track = chooseTrack(video.tracks, lang)!;
+  let cues = await track.fetchCues();
+  let notice: Transcript['notice'];
+
+  // A "Chinese" track that is really pinyin: try the video's other Chinese
+  // tracks (another upload, or YouTube's automatic one) for real characters.
+  if (isChinese(track.code) && isPinyinOnly(cues)) {
+    let found = false;
+    for (const other of video.tracks) {
+      if (other === track || !isChinese(other.code)) continue;
+      try {
+        const c = await other.fetchCues();
+        if (c.length && !isPinyinOnly(c)) {
+          track = other;
+          cues = c;
+          found = true;
+          break;
+        }
+      } catch {
+        /* try the next one */
+      }
+    }
+    if (!found) notice = 'pinyin';
+  }
 
   // English for each line: a human-made English track beats YouTube's machine
   // translation of the Chinese track. Translation is a nice-to-have; failures
@@ -70,6 +107,7 @@ export async function getTranscript(videoId: string, lang?: string): Promise<Tra
     lines,
     dict: dictionaryFor(lines.flatMap((l) => l.tokens)),
     source: video.source,
+    ...(notice ? { notice } : {}),
   };
   cache.set(key, { at: Date.now(), value });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);

@@ -204,6 +204,12 @@ export function WatchPage({ id, t, onToast }: { id: string; t?: number; onToast:
           </div>
 
           <section className="now">
+            {transcript?.notice === 'pinyin' && (
+              <div className="notice-box">
+                This video's Chinese captions are written in pinyin only (the characters are part of the picture), so words can't
+                be looked up or made into cards. Try a different video.
+              </div>
+            )}
             {current ? (
               <>
                 <div className="now-text">

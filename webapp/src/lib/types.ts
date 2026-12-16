@@ -33,6 +33,8 @@ export interface Transcript {
   lines: Line[];
   dict: Record<string, DictEntry>;
   source: string;
+  /** 'pinyin': the only Chinese captions are pinyin, so nothing can be looked up. */
+  notice?: 'pinyin';
 }
 
 export interface VideoSummary {
