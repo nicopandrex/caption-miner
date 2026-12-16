@@ -7,12 +7,9 @@
 // confirm you're not a bot"). Run this server from a home connection; if it is
 // still refused, YT_COOKIE / YT_COOKIES_FILE pass your own login cookies.
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { Innertube, Log } from 'youtubei.js';
 import { parseJson3, type Cue, type TrackInfo, isChinese } from './captions.ts';
-
-const run = promisify(execFile);
+import { ytDlp } from './tools.ts';
 
 Log.setLevel(Log.Level.NONE);
 
@@ -189,20 +186,12 @@ async function viaTranscript(id: string): Promise<VideoCaptions> {
   };
 }
 
-let ytDlpAvailable: boolean | null = null;
-
 async function viaYtDlp(id: string): Promise<VideoCaptions> {
-  if (ytDlpAvailable === false) throw new Error('yt-dlp not installed');
-  const args = ['-J', '--skip-download', '--no-warnings', '--no-playlist'];
-  if (process.env.YT_COOKIES_FILE) args.push('--cookies', process.env.YT_COOKIES_FILE);
-  args.push(`https://www.youtube.com/watch?v=${id}`);
   let stdout: string;
   try {
-    ({ stdout } = await run(process.env.YT_DLP || 'yt-dlp', args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }));
-    ytDlpAvailable = true;
+    ({ stdout } = await ytDlp(['-J', '--skip-download', `https://www.youtube.com/watch?v=${id}`], undefined, 90_000));
   } catch (e: any) {
-    if (e.code === 'ENOENT') ytDlpAvailable = false;
-    throw new Error(`yt-dlp: ${(e.stderr || e.message || '').toString().trim().split('\n').pop()}`);
+    throw new Error(`yt-dlp: ${e.message}`);
   }
   const meta = JSON.parse(stdout);
   const json3 = (list: any[] | undefined) => list?.find((f) => f.ext === 'json3')?.url as string | undefined;

@@ -1,9 +1,14 @@
-// YouTube IFrame Player API wrapper. The embed is a sealed cross-origin
-// frame: we can play/pause/seek it and ask for the current time, nothing more.
-// Captions are therefore drawn by the app (below the video), timed by polling
-// getCurrentTime().
+// The video player behind the captions, in one of two forms with the same
+// controls:
+//   embed: YouTube's IFrame player. A sealed cross-origin frame: we can
+//          play/pause/seek it and ask the time, nothing more.
+//   local: an ordinary <video> playing a copy the server downloaded with
+//          yt-dlp. Used for videos whose owners block embedding (or when the
+//          user prefers it: no ads, works offline once downloaded).
+// Either way, captions are drawn by the app and timed by polling the time.
 
 import { useEffect, useRef, useState } from 'react';
+import type { PlayerMode } from './types';
 
 declare global {
   interface Window {
@@ -37,96 +42,168 @@ export interface PlayerApi {
   pause(): void;
   seek(sec: number): void;
   time(): number;
-  playing(): boolean;
   setRate(r: number): void;
 }
 
+interface Backend {
+  play(): void;
+  pause(): void;
+  seek(sec: number): void;
+  time(): number | undefined;
+  setRate(r: number): void;
+  destroy(): void;
+}
+
+export interface PlayerState {
+  ready: boolean;
+  /** Set when the player can't play this video. */
+  error: string | null;
+  /** True when the error is YouTube refusing to embed (local mode can help). */
+  embedBlocked: boolean;
+  /** Local mode, while the server downloads the video. */
+  preparing: { phase: string; progress: number } | null;
+}
+
 /**
- * Mounts a player into the element behind `ref` and polls its time. The
- * player instance lives for the component's lifetime; changing videoId loads
- * the new video into it.
+ * Mounts a player into the element behind `ref` and polls its time.
+ * Changing `videoId` or `mode` rebuilds the player, resuming from the
+ * current position.
  */
-export function useYouTubePlayer(videoId: string, startAt = 0) {
+export function useVideoPlayer(videoId: string, mode: PlayerMode, startAt = 0) {
   const ref = useRef<HTMLDivElement>(null);
-  const player = useRef<any>(null);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const backend = useRef<Backend | null>(null);
+  const [st, setSt] = useState<PlayerState>({ ready: false, error: null, embedBlocked: false, preparing: null });
   const [time, setTime] = useState(startAt);
   const [playing, setPlaying] = useState(false);
+  const timeRef = useRef(startAt);
+  timeRef.current = time;
+  const rate = useRef(1);
 
   useEffect(() => {
     let cancelled = false;
     let timer = 0;
-    loadApi()
-      .then((YT) => {
-        if (cancelled || !ref.current) return;
-        // The API replaces the target node with an iframe; give it a child to
-        // replace so React's own node stays put.
-        const target = document.createElement('div');
-        ref.current.replaceChildren(target);
-        player.current = new YT.Player(target, {
-          videoId,
-          width: '100%',
-          height: '100%',
-          playerVars: {
-            playsinline: 1, // iPhone: play in the page, not fullscreen
-            rel: 0,
-            modestbranding: 1,
-            iv_load_policy: 3,
-            cc_load_policy: 0,
-            start: Math.floor(startAt),
-            origin: location.origin,
-          },
-          events: {
-            onReady: () => !cancelled && setReady(true),
-            onStateChange: (e: any) => setPlaying(e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING),
-            // 101/150/152: embedding refused, either by the video's owner or
-            // by YouTube itself (it also answers this way to networks it
-            // treats as bots). 100: removed/private. 2/5: bad id / HTML5 error.
-            onError: (e: any) =>
-              setError(
+    const resumeAt = timeRef.current || startAt;
+    setSt({ ready: false, error: null, embedBlocked: false, preparing: null });
+    setPlaying(false);
+    const fail = (error: string, embedBlocked = false) => !cancelled && setSt((s) => ({ ...s, error, embedBlocked, preparing: null }));
+    const startPolling = () => {
+      timer = window.setInterval(() => {
+        const t = backend.current?.time();
+        if (typeof t === 'number') setTime(t);
+      }, 150);
+    };
+
+    if (mode === 'embed') {
+      loadApi()
+        .then((YT) => {
+          if (cancelled || !ref.current) return;
+          // The API replaces the target node with an iframe; give it a child
+          // to replace so React's own node stays put.
+          const target = document.createElement('div');
+          ref.current.replaceChildren(target);
+          const p = new YT.Player(target, {
+            videoId,
+            width: '100%',
+            height: '100%',
+            playerVars: { playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, start: Math.floor(resumeAt), origin: location.origin },
+            events: {
+              onReady: () => !cancelled && setSt((s) => ({ ...s, ready: true })),
+              onStateChange: (e: any) => setPlaying(e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING),
+              // 101/150/152: embedding refused, by the video's owner or by
+              // YouTube itself. 100: removed/private.
+              onError: (e: any) =>
                 e.data === 100
-                  ? 'This video was removed or is private.'
+                  ? fail('This video was removed or is private.')
                   : e.data === 101 || e.data === 150 || e.data === 152
-                    ? "YouTube won't play this video inside other apps (the owner turned that off, or YouTube is blocking this network)."
-                    : `The YouTube player reported an error (${e.data}).`,
-              ),
-          },
-        });
-        timer = window.setInterval(() => {
-          const t = player.current?.getCurrentTime?.();
-          if (typeof t === 'number') setTime(t);
-        }, 150);
-      })
-      .catch((e) => setError(e.message));
+                    ? fail("YouTube won't play this video inside other apps.", true)
+                    : fail(`The YouTube player reported an error (${e.data}).`, true),
+            },
+          });
+          backend.current = {
+            play: () => p.playVideo?.(),
+            pause: () => p.pauseVideo?.(),
+            seek: (s) => p.seekTo?.(s, true),
+            time: () => p.getCurrentTime?.(),
+            setRate: (r) => p.setPlaybackRate?.(r),
+            destroy: () => p.destroy?.(),
+          };
+          startPolling();
+        })
+        .catch((e) => fail(e.message));
+    } else {
+      // Ask the server for a local copy, wait for it, then play it.
+      const waitForFile = async () => {
+        let s = await fetch(`/api/video/${videoId}/prepare`, { method: 'POST' }).then((r) => r.json());
+        while (!cancelled && s.state === 'downloading') {
+          setSt((x) => ({ ...x, preparing: { phase: s.phase, progress: s.progress } }));
+          await new Promise((r) => setTimeout(r, 1000));
+          s = await fetch(`/api/video/${videoId}/status`).then((r) => r.json());
+        }
+        if (s.state !== 'ready') throw new Error(s.error || "Couldn't download this video.");
+      };
+      waitForFile()
+        .then(() => {
+          if (cancelled || !ref.current) return;
+          const v = document.createElement('video');
+          v.src = `/api/video/${videoId}/file`;
+          v.playsInline = true;
+          v.controls = true;
+          v.preload = 'auto';
+          v.className = 'local-video';
+          v.addEventListener('loadedmetadata', () => {
+            if (resumeAt > 0) v.currentTime = resumeAt;
+            v.playbackRate = rate.current;
+            setSt((s) => ({ ...s, ready: true, preparing: null }));
+          });
+          v.addEventListener('play', () => setPlaying(true));
+          v.addEventListener('pause', () => setPlaying(false));
+          v.addEventListener('ended', () => setPlaying(false));
+          v.addEventListener('error', () => fail('The downloaded video could not be played.'));
+          ref.current.replaceChildren(v);
+          backend.current = {
+            play: () => void v.play().catch(() => {}),
+            pause: () => v.pause(),
+            seek: (s) => (v.currentTime = s),
+            time: () => v.currentTime,
+            setRate: (r) => (v.playbackRate = r),
+            destroy: () => {
+              v.pause();
+              v.removeAttribute('src');
+              v.load();
+            },
+          };
+          startPolling();
+        })
+        .catch((e) => fail(e.message));
+    }
+
     return () => {
       cancelled = true;
       clearInterval(timer);
       try {
-        player.current?.destroy?.();
+        backend.current?.destroy();
       } catch {
         /* already gone */
       }
-      player.current = null;
-      setReady(false);
+      backend.current = null;
+      ref.current?.replaceChildren();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoId]);
+  }, [videoId, mode]);
 
   const apiRef = useRef<PlayerApi>({
-    play: () => player.current?.playVideo?.(),
-    pause: () => player.current?.pauseVideo?.(),
+    play: () => backend.current?.play(),
+    pause: () => backend.current?.pause(),
     seek: (sec: number) => {
-      player.current?.seekTo?.(Math.max(0, sec), true);
+      backend.current?.seek(Math.max(0, sec));
       setTime(Math.max(0, sec));
     },
-    time: () => player.current?.getCurrentTime?.() ?? 0,
-    playing: () => {
-      const s = player.current?.getPlayerState?.();
-      return s === 1 || s === 3;
+    time: () => backend.current?.time() ?? 0,
+    setRate: (r: number) => {
+      rate.current = r;
+      backend.current?.setRate(r);
     },
-    setRate: (r: number) => player.current?.setPlaybackRate?.(r),
   });
 
-  return { ref, ready, error, time, playing, api: apiRef.current };
+  return { ref, ...st, time, playing, api: apiRef.current };
 }

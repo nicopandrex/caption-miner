@@ -1,18 +1,15 @@
 import type { Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
-  ankiProfile: '',
-  ankiDeck: 'Chinese Mining',
-  // AnkiMobile's built-in cloze note type and its two fields.
-  ankiNoteType: 'Cloze',
-  ankiTextField: 'Text',
-  ankiExtraField: 'Back Extra',
-  ankiTags: 'caption-miner',
+  defaultDeck: 'Chinese Mining',
   numbering: 'separate',
-  hint: 'none',
+  // The blank's hint is the word's English meaning (editable per card).
+  hint: 'meaning',
   showPinyin: true,
   english: 'blur',
   autoPause: false,
   pauseOnLookup: true,
   captionsOnlySearch: true,
+  // Try YouTube's embed; switch to the downloaded copy if it refuses.
+  playerMode: 'embed',
 };

@@ -138,6 +138,15 @@ export function tokenize(text: string): Token[] {
     const n = Array.from(w).length;
     const readings = perChar.slice(ci, ci + n).filter((c) => c.isZh).map((c) => c.pinyin);
     ci += n;
+    // For a multi-character dictionary word, CC-CEDICT's reading is the
+    // better one: pinyin-pro misses some neutral tones (饺子 → "jiǎo zǐ").
+    // Single characters keep pinyin-pro's reading, which is chosen from the
+    // sentence around them (行 háng/xíng); CEDICT here has one reading each.
+    const entry = n > 1 ? lookup(w) : null;
+    if (entry && entry.p.split(' ').length === n && /^[\p{L} ]+$/u.test(entry.p)) {
+      tokens.push({ w, p: entry.p.toLowerCase() });
+      continue;
+    }
     tokens.push({ w, p: readings.join(' ') });
   }
   return tokens;

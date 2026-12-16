@@ -105,6 +105,11 @@ test('segment re-splits words missing from the dictionary; tokens get contextual
   assert.deepEqual(Object.keys(dictionaryFor(t)), ['我们', '去', '银行']);
 });
 
+test('multi-character words take the dictionary reading (neutral tones)', () => {
+  setDictionaryForTests({ 饺子: { pinyin: 'jiao3 zi5', definitions: ['dumpling'] }, 吃: { pinyin: 'chi1', definitions: ['eat'] } });
+  assert.deepEqual(tokenize('吃饺子').map((t) => [t.w, t.p]), [['吃', 'chī'], ['饺子', 'jiǎo zi']]);
+});
+
 test('buildLines tokenises lines and attaches English', () => {
   setDictionaryForTests({ 你好: { pinyin: 'ni3 hao3', definitions: ['hello'] } });
   const lines = buildLines([{ start: 0, end: 1, text: '你好' }], [{ start: 0, end: 1, text: 'Hello' }], false);

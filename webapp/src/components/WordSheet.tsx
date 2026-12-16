@@ -71,7 +71,7 @@ export function WordSheet({
             </div>
           )}
           <button className="btn primary block" onClick={onMakeCard}>
-            Make a cloze card with this word
+            Make a card with this word
           </button>
         </div>
       )}

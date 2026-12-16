@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, parseVideoId } from '../lib/api';
-import { fmtTime } from '../lib/cloze';
+import { fmtTime } from '../lib/card-fields';
 import { href, navigate } from '../lib/router';
 import { forgetVideo, updateSettings, useHistory, useSettings } from '../lib/store';
 import type { VideoSummary } from '../lib/types';

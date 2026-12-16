@@ -3,11 +3,11 @@ import { CardBuilder, type BuilderTarget } from '../components/CardBuilder';
 import { LineText } from '../components/LineText';
 import { WordSheet } from '../components/WordSheet';
 import { api } from '../lib/api';
-import { fmtTime } from '../lib/cloze';
-import { useYouTubePlayer } from '../lib/player';
+import { fmtTime } from '../lib/card-fields';
+import { useVideoPlayer } from '../lib/player';
 import { navigate } from '../lib/router';
 import { historyStore, rememberVideo, updateSettings, useSettings } from '../lib/store';
-import type { Line, Transcript } from '../lib/types';
+import type { Line, PlayerMode, Transcript } from '../lib/types';
 
 /** Index of the line being spoken at time t: the last one that has started. */
 function lineAt(lines: Line[], t: number): number {
@@ -29,7 +29,18 @@ const RATES = [1, 0.75, 0.5];
 export function WatchPage({ id, t, onToast }: { id: string; t?: number; onToast: (m: string) => void }) {
   const settings = useSettings();
   const resumeAt = useMemo(() => t ?? historyStore.get().find((h) => h.id === id)?.position ?? 0, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { ref, ready, error: playerError, time, playing, api: player } = useYouTubePlayer(id, resumeAt);
+  // Per video: start in the preferred mode; if YouTube refuses to embed this
+  // one, fall back to a copy downloaded by the server (yt-dlp).
+  const [mode, setMode] = useState<PlayerMode>(settings.playerMode);
+  const vp = useVideoPlayer(id, mode, resumeAt);
+  const { ref, ready, error: playerError, time, playing, api: player } = vp;
+  const [fellBack, setFellBack] = useState(false);
+  useEffect(() => {
+    if (vp.embedBlocked && mode === 'embed') {
+      setFellBack(true);
+      setMode('local');
+    }
+  }, [vp.embedBlocked, mode]);
 
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -132,6 +143,16 @@ export function WatchPage({ id, t, onToast }: { id: string; t?: number; onToast:
           ‹
         </button>
         <div className="watch-title">{transcript?.title || historyStore.get().find((h) => h.id === id)?.title || 'Loading…'}</div>
+        <button
+          className="toggle"
+          title={mode === 'embed' ? 'Playing on YouTube. Tap to play a downloaded copy.' : 'Playing a downloaded copy. Tap to use YouTube.'}
+          onClick={() => {
+            setFellBack(false);
+            setMode(mode === 'embed' ? 'local' : 'embed');
+          }}
+        >
+          {mode === 'embed' ? 'YT' : '⬇'}
+        </button>
         <button className={`toggle ${settings.showPinyin ? 'on' : ''}`} onClick={() => updateSettings({ showPinyin: !settings.showPinyin })}>
           拼
         </button>
@@ -148,12 +169,36 @@ export function WatchPage({ id, t, onToast }: { id: string; t?: number; onToast:
         <div className="player-col">
           <div className="player-wrap">
             <div ref={ref} className="player" />
+            {vp.preparing && (
+              <div className="player-error">
+                {fellBack && <p className="small">YouTube won't play this video in other apps, so your computer is downloading it.</p>}
+                <p>
+                  Downloading {vp.preparing.phase === 'merging' ? '(finishing)' : vp.preparing.phase}… {Math.round(vp.preparing.progress)}%
+                </p>
+                <div className="bar">
+                  <div style={{ width: `${vp.preparing.progress}%` }} />
+                </div>
+                <p className="muted small">Only the first time. After that it plays straight away.</p>
+              </div>
+            )}
             {playerError && (
               <div className="player-error">
                 <p>{playerError}</p>
-                <a className="btn small" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
-                  Open in YouTube
-                </a>
+                <div className="row-btns">
+                  {mode === 'local' && (
+                    <button className="btn small" onClick={() => setMode('embed')}>
+                      Try YouTube player
+                    </button>
+                  )}
+                  {mode === 'embed' && (
+                    <button className="btn small" onClick={() => setMode('local')}>
+                      Download &amp; play here
+                    </button>
+                  )}
+                  <a className="btn small" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
+                    Open in YouTube
+                  </a>
+                </div>
               </div>
             )}
           </div>

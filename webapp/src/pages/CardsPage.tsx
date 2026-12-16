@@ -1,127 +1,168 @@
 import { useState } from 'react';
-import { ClozePreview } from '../components/CardBuilder';
-import { ankiAddNoteUrl, exportTsv, fmtTime } from '../lib/cloze';
+import { Sheet } from '../components/Sheet';
+import { fmtTime } from '../lib/card-fields';
+import { exportDeck, useCardsState } from '../lib/cards';
+import { renderCloze } from '../lib/layout';
 import { href } from '../lib/router';
-import { deleteCard, updateCard, useCards, useSettings } from '../lib/store';
 import type { Card } from '../lib/types';
 
-/** Share a text file (iOS share sheet) or fall back to a download. */
-export async function shareFile(name: string, text: string, type = 'text/plain') {
-  const file = new File([text], name, { type });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-      return;
-    } catch (e: any) {
-      if (e.name === 'AbortError') return;
-    }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-}
+const AUDIO_ICON: Record<Card['audio']['state'], string> = { none: '🔇', pending: '⏳', ready: '🔊', error: '⚠️' };
 
 export function CardsPage({ onToast }: { onToast: (m: string) => void }) {
-  const cards = useCards();
-  const settings = useSettings();
-  const [filter, setFilter] = useState<'all' | 'unsent'>('all');
-  const [open, setOpen] = useState<string | null>(null);
+  const { cards, decks, loaded, error } = useCardsState();
+  const [deck, setDeck] = useState<string>('');
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
-  const shown = filter === 'unsent' ? cards.filter((c) => !c.sentAt) : cards;
-  const unsent = cards.filter((c) => !c.sentAt).length;
-
-  const send = (c: Card) => {
-    updateCard(c.id, { sentAt: Date.now() });
-    window.location.href = ankiAddNoteUrl(c, settings);
-  };
-
-  const exportUnsent = async () => {
-    const list = filter === 'unsent' ? shown : cards;
-    if (!list.length) return;
-    await shareFile(`caption-miner-${new Date().toISOString().slice(0, 10)}.txt`, exportTsv(list, settings));
-  };
+  const shown = cards.filter((c) => (!deck || c.deck === deck) && (!onlyNew || !c.exportedAt));
+  const notExported = cards.filter((c) => !c.exportedAt).length;
 
   return (
     <div className="page">
       <div className="cards-head">
         <h1>Cards</h1>
-        <div className="seg-btns">
-          <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
-            All {cards.length}
-          </button>
-          <button className={filter === 'unsent' ? 'on' : ''} onClick={() => setFilter('unsent')}>
-            Not sent {unsent}
-          </button>
+        <div className="head-links">
+          <a className="btn small" href={href({ name: 'review', deck: deck || undefined })}>
+            Review
+          </a>
+          <a className="btn small" href={href({ name: 'layout' })}>
+            Layout
+          </a>
         </div>
       </div>
 
-      {!cards.length && (
+      {error && <div className="error-box">Can't reach the server: {error}</div>}
+
+      {cards.length > 0 && (
+        <div className="filters">
+          <div className="deck-chips">
+            <button className={`pill ${!deck ? 'on' : ''}`} onClick={() => setDeck('')}>
+              All {cards.length}
+            </button>
+            {decks.map((d) => (
+              <button key={d} className={`pill ${deck === d ? 'on' : ''}`} onClick={() => setDeck(d)}>
+                {d} {cards.filter((c) => c.deck === d).length}
+              </button>
+            ))}
+          </div>
+          <label className="check small">
+            <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
+            Only cards not exported yet ({notExported})
+          </label>
+        </div>
+      )}
+
+      {loaded && !cards.length && !error && (
         <div className="empty">
           <p>No cards yet.</p>
           <p className="muted">
-            While watching, tap a word and choose <b>Make a cloze card</b>, or tap <b>＋</b> next to a line.
+            While watching, tap a word and choose <b>Make a card</b>, or tap <b>＋</b> next to a line.
           </p>
         </div>
       )}
 
       <ul className="card-list">
         {shown.map((c) => (
-          <li key={c.id} className={`card-item ${c.sentAt ? 'sent' : ''}`}>
-            <div className="card-main" onClick={() => setOpen(open === c.id ? null : c.id)}>
-              <ClozePreview cloze={c.cloze} reveal={open === c.id} />
-              {open === c.id && (
-                <div className="card-back">
-                  {c.pinyin && <div className="muted">{c.pinyin}</div>}
-                  {c.en && <div>{c.en}</div>}
-                  <ul className="defs-mini">
-                    {c.words.map((w) => (
-                      <li key={w.w}>
-                        <b lang="zh">{w.w}</b> {w.p} — {w.d.slice(0, 2).join('; ') || '—'}
-                      </li>
-                    ))}
-                  </ul>
-                  {c.notes && <div className="muted">{c.notes}</div>}
-                </div>
-              )}
-              <div className="card-src muted small">
-                <a href={href({ name: 'watch', id: c.videoId, t: Math.max(0, c.start - 1) })} onClick={(e) => e.stopPropagation()}>
-                  {c.videoTitle || c.videoId} · {fmtTime(c.start)}
-                </a>
+          <li key={c.id}>
+            <a className="card-item" href={href({ name: 'card', id: c.id })}>
+              <div className="card-front" lang="zh" dangerouslySetInnerHTML={{ __html: renderCloze(c.fields.Text, 1, 'front') }} />
+              <div className="card-sub">
+                <span lang="zh">{stripTags(c.fields.Word)}</span> <span className="muted">{stripTags(c.fields.Pinyin)}</span>
               </div>
-            </div>
-            <div className="card-actions">
-              <button className={`btn small ${c.sentAt ? '' : 'primary'}`} onClick={() => send(c)}>
-                {c.sentAt ? 'Send again' : 'Send to Anki'}
-              </button>
-              {c.sentAt && <span className="badge">Sent</span>}
-              <button
-                className="btn small ghost danger"
-                onClick={() => {
-                  if (confirm('Delete this card?')) {
-                    deleteCard(c.id);
-                    onToast('Card deleted');
-                  }
-                }}
-              >
-                Delete
-              </button>
-            </div>
+              <div className="card-meta muted small">
+                <span title={`Audio: ${c.audio.state}`}>{AUDIO_ICON[c.audio.state]}</span>
+                <span className="ellipsis">
+                  {c.deck} · {c.videoTitle || c.videoId} · {fmtTime(c.start)}
+                </span>
+                {c.exportedAt && <span className="badge">Exported</span>}
+              </div>
+            </a>
           </li>
         ))}
       </ul>
 
       {cards.length > 0 && (
         <div className="export">
-          <button className="btn block" onClick={exportUnsent}>
-            Export {filter === 'unsent' ? 'unsent' : 'all'} cards for desktop Anki (.txt)
+          <button className="btn primary block" onClick={() => setExportOpen(true)}>
+            Export to Anki…
           </button>
-          <p className="muted small">
-            On a computer: Anki → File → Import → pick the file. Deck, note type and fields are set by the file.
-          </p>
         </div>
       )}
+
+      <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} decks={decks} cards={cards} initialDeck={deck} onToast={onToast} />
     </div>
+  );
+}
+
+const stripTags = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+
+function ExportSheet({
+  open,
+  onClose,
+  decks,
+  cards,
+  initialDeck,
+  onToast,
+}: {
+  open: boolean;
+  onClose: () => void;
+  decks: string[];
+  cards: Card[];
+  initialDeck: string;
+  onToast: (m: string) => void;
+}) {
+  const [deck, setDeck] = useState(initialDeck);
+  const [onlyNew, setOnlyNew] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const picked = cards.filter((c) => (!deck || c.deck === deck) && (!onlyNew || !c.exportedAt));
+  const noAudio = picked.filter((c) => c.audio.state !== 'ready').length;
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      const r = await exportDeck({ deck: deck || undefined, onlyNew });
+      onToast(`Exported ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.cards} card${r.cards === 1 ? '' : 's'})`);
+      onClose();
+    } catch (e: any) {
+      onToast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Export to Anki">
+      <label className="field">
+        <span>Deck</span>
+        <select value={deck} onChange={(e) => setDeck(e.target.value)}>
+          <option value="">All decks</option>
+          {decks.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
+        Only cards not exported yet
+      </label>
+      <p className="small">
+        {picked.length} note{picked.length === 1 ? '' : 's'} will be exported.
+        {noAudio > 0 && <span className="warn"> {noAudio} without audio yet.</span>}
+      </p>
+      <button className="btn primary block" disabled={!picked.length || busy} onClick={run}>
+        {busy ? 'Building…' : 'Export .apkg'}
+      </button>
+      <div className="muted small how">
+        <p>
+          <b>On iPhone:</b> pick <b>AnkiMobile</b> in the share sheet. If you get a download instead, open it from the Files app (Downloads) and share it to AnkiMobile.
+        </p>
+        <p>
+          <b>On the computer:</b> open the file with Anki (double-click it), then sync to get the cards on your phone.
+        </p>
+        <p>Exporting a card again updates it in Anki instead of making a copy. Review progress in Anki is kept.</p>
+      </div>
+    </Sheet>
   );
 }
