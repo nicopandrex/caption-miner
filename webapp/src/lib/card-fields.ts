@@ -80,8 +80,9 @@ export function defaultHint(run: ClozeRun, mode: ClozeHint): string {
 /** Up to three senses, stopping before the hint gets longer than ~45 characters. */
 export function firstSenses(senses: string[], max = 3, maxLen = 45): string {
   const out: string[] = [];
-  for (const d of senses) {
-    const c = cleanDefinition(d);
+  // Some entries pack several senses into one ("to eat; to consume"): split them.
+  for (const d of senses.flatMap((x) => cleanDefinition(x).split(/\s*;\s*/))) {
+    const c = d.trim();
     if (!c || out.includes(c)) continue;
     if (out.length && (out.length >= max || [...out, c].join('; ').length > maxLen)) break;
     out.push(c);
@@ -139,7 +140,7 @@ export interface FieldInput {
 /** All of a new card's fields. Audio is left empty: the server fills it in. */
 export function buildFields(x: FieldInput): Fields {
   const words = (run: ClozeRun) =>
-    run.meanings.map((m) => (run.meanings.length > 1 ? `${esc(m.w)}: ` : '') + esc(m.d.map(cleanDefinition).filter(Boolean).slice(0, 3).join('; '))).join('<br>');
+    run.meanings.map((m) => (run.meanings.length > 1 ? `${esc(m.w)}: ` : '') + esc(firstSenses(m.d, 3, 60))).join('<br>');
   // A set phrase gets its own meaning first, then the word-by-word breakdown.
   const meanings = (run: ClozeRun, k: number) => {
     const phrase = x.phrases?.[k];
@@ -167,3 +168,17 @@ export function clozeCount(text: string): number {
   for (const m of text.matchAll(/\{\{c(\d+)::/g)) max = Math.max(max, Number(m[1]));
   return max;
 }
+
+/** A field's HTML as text to edit: line breaks kept, tags dropped. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+}
+
+/** Edited text back to field HTML. */
+export const textToHtml = (text: string) => esc(text.trim()).replace(/\n/g, '<br>');

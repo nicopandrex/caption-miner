@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { buildFields, clozeCount, clozeRuns, defaultHint, fmtTime, type ClozeRun } from '../lib/card-fields';
+import { buildFields, clozeCount, clozeRuns, defaultHint, fmtTime, htmlToText, textToHtml, type ClozeRun } from '../lib/card-fields';
 import { api } from '../lib/api';
 import { cardsApi, useCardsState } from '../lib/cards';
 import { updateSettings, useSettings } from '../lib/store';
@@ -34,6 +34,8 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
   const [phraseMeanings, setPhraseMeanings] = useState<Record<string, { meaning: string; alternatives: string[] } | null>>({});
   const [translation, setTranslation] = useState('');
   const [notes, setNotes] = useState('');
+  // The user's own text for the back's word meaning (null: the generated one).
+  const [meaningEdit, setMeaningEdit] = useState<string | null>(null);
   const [deck, setDeck] = useState(settings.defaultDeck);
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [saving, setSaving] = useState(false);
@@ -47,6 +49,7 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
     setPicked(new Set(target.token !== undefined ? [`${target.line}:${target.token}`] : []));
     setHintEdits({});
     setNotes('');
+    setMeaningEdit(null);
     setSide('front');
     setOrd(1);
     setDeck(settingsDeck());
@@ -84,12 +87,17 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
     }
   }, [runTexts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fields = target
+  // On the back, a phrase's meaning follows the hint chosen for it (e.g. one
+  // of the alternative translations), unless that is the word-by-word one.
+  const backPhrases = runs.map((r, k) =>
+    r.meanings.length > 1 && settings.hint === 'meaning' && hints[k] && !hints[k].includes(' + ') ? hints[k] : phrases[k],
+  );
+  const built = target
     ? buildFields({
         tokens,
         runs,
         hints,
-        phrases,
+        phrases: backPhrases,
         numbering: settings.numbering,
         translation,
         notes,
@@ -98,6 +106,9 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
         start: lines[from]?.start ?? 0,
       })
     : null;
+  // The word/phrase meaning shown on the back, edited as plain text.
+  const meaningText = meaningEdit ?? (built ? htmlToText(built.Meaning) : '');
+  const fields = built ? { ...built, Meaning: meaningEdit === null ? built.Meaning : textToHtml(meaningEdit) } : null;
 
   // With one card per blank, the preview follows the word tapped last, so
   // tapping a second word visibly blanks it instead of only changing card 2.
@@ -246,6 +257,17 @@ export function CardBuilder({ transcript, target, onClose, onToast }: { transcri
           </div>
         )}
 
+        <label className="field">
+          <span>
+            Word meaning <span className="muted">(back of the card)</span>
+            {meaningEdit !== null && (
+              <button type="button" className="link-btn" onClick={() => setMeaningEdit(null)}>
+                Reset
+              </button>
+            )}
+          </span>
+          <textarea rows={Math.min(5, Math.max(2, meaningText.split('\n').length))} value={meaningText} onChange={(e) => setMeaningEdit(e.target.value)} placeholder="English for the hidden word or phrase" />
+        </label>
         <label className="field">
           <span>Sentence English</span>
           <textarea rows={2} value={translation} onChange={(e) => setTranslation(e.target.value)} placeholder="Translation (optional)" />

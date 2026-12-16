@@ -8,6 +8,10 @@ import { FIELD_NAMES, type Block, type FieldName, type Fields, type Layout } fro
 export const IMAGE_CSS = `.cm-image img { display: block; max-width: 100%; max-height: 40vh; margin: 0 auto 6px; border-radius: 10px; }
 `;
 
+/** The word-by-word breakdown under a phrase's meaning, small and grey. */
+export const MEANING_CSS = `.cm-meaning small { display: block; font-size: 14px; color: #888; margin-top: 2px; }
+`;
+
 export const DEFAULT_CSS = `.card {
   font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-size: 22px;
@@ -30,15 +34,15 @@ export const DEFAULT_CSS = `.card {
 .nightMode .cm-translation, .night_mode .cm-translation { color: #aaa; }
 .cm-source { font-size: 13px; color: #999; margin-top: 16px; }
 .cm-notes { font-size: 15px; margin-top: 10px; }
-${IMAGE_CSS}`;
+${IMAGE_CSS}${MEANING_CSS}`;
 
 // The default card: a frame from the video above the sentence, where the
 // picked word is the blank with its English meaning as the hint; the back
-// reveals it, adds the word and its pinyin, plays the sentence audio and
-// shows the English for the whole sentence.
+// reveals it, adds the word, its pinyin and its English meaning, plays the
+// sentence audio and shows the English for the whole sentence.
 export const DEFAULT_LAYOUT: Layout = {
   front: ['Image', 'Text'],
-  back: ['Image', 'Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'],
+  back: ['Image', 'Text', 'Divider', 'Word', 'Pinyin', 'Meaning', 'Audio', 'Translation', 'Source'],
   css: DEFAULT_CSS,
   custom: false,
   frontHtml: '',
@@ -94,23 +98,30 @@ export function layoutProblem(layout: Layout): string | null {
   return null;
 }
 
-// The defaults before pictures were added, to recognise a layout nobody has
-// changed (and give it the picture) without touching one the user made.
-const OLD_DEFAULT_FRONT = ['Text'];
-const OLD_DEFAULT_BACK = ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'];
+// Earlier defaults, to recognise a layout nobody has changed (and bring it
+// up to the current default) without touching one the user made.
+const PAST_DEFAULTS: { front: string[]; back: string[] }[] = [
+  { front: ['Text'], back: ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'] },
+  { front: ['Image', 'Text'], back: ['Image', 'Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'] },
+];
+
+/** The current layout revision; store.json records which one it has seen. */
+export const LAYOUT_REV = 3;
 
 /**
- * Bring a layout saved before pictures existed up to date: an unchanged
- * default gets the picture on both sides, and any layout gets its CSS.
+ * Bring a layout saved at an earlier revision up to date: an unchanged
+ * default becomes the current default (picture: rev 2, word meaning on the
+ * back: rev 3), and any layout gets the CSS the new blocks need.
  */
-export function addImageToLayout(l: Layout): Layout {
+export function upgradeLayout(l: Layout): Layout {
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   const out = { ...l };
-  if (!out.custom && same(out.front, OLD_DEFAULT_FRONT) && same(out.back, OLD_DEFAULT_BACK)) {
+  if (!out.custom && PAST_DEFAULTS.some((d) => same(out.front, d.front) && same(out.back, d.back))) {
     out.front = [...DEFAULT_LAYOUT.front];
     out.back = [...DEFAULT_LAYOUT.back];
   }
   if (!out.css.includes('.cm-image')) out.css = `${out.css.trimEnd()}\n${IMAGE_CSS}`;
+  if (!out.css.includes('.cm-meaning small')) out.css = `${out.css.trimEnd()}\n${MEANING_CSS}`;
   return out;
 }
 

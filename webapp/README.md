@@ -26,12 +26,15 @@ Tap a word, then **Make a card with this word**:
 | a picture from the video at that moment | the same picture |
 | 老板，这个**[how much?]**钱一斤？ | 老板，这个**多少**钱一斤？ |
 |  | 多少 · duōshǎo |
+|  | *how much; how many* (the word's or phrase's meaning) |
 |  | ▶ the audio clip (plays by itself) |
 |  | *Boss, how much is this per jin?* |
 |  | the video and time it came from |
 
-The hint in the blank is the word's English meaning. Change it before saving,
-or later in the card editor. You can blank several words (each becomes its own
+The hint in the blank is the word's English meaning (one meaning for the
+whole phrase when you blank several words). Change it before saving, or later
+in the card editor. The meaning on the back is editable the same way: the
+builder's **Word meaning** box, or the Meaning field in the editor. You can blank several words (each becomes its own
 card, c1, c2…, or all on one card) and take in the line before or after.
 
 ## Set up (on your computer)

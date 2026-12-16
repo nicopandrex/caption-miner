@@ -4,14 +4,14 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { addImageToLayout, normalizeLayout } from '../src/lib/layout.ts';
+import { LAYOUT_REV, normalizeLayout, upgradeLayout } from '../src/lib/layout.ts';
 import { FIELD_NAMES, type Card, type Fields, type Layout, type NewCard } from '../src/lib/types.ts';
 import { cutClip, friendly, grabFrame, MEDIA_DIR } from './media.ts';
 import { DATA_DIR } from './tools.ts';
 
 interface StoreFile {
   version: 1;
-  /** 2: layouts have been given the picture block (once). */
+  /** Layout revision last applied (see upgradeLayout): 2 picture, 3 word meaning on the back. */
   layoutRev?: number;
   cards: Card[];
   layout: Layout;
@@ -25,9 +25,9 @@ function load(): StoreFile {
     const layout = normalizeLayout(raw.layout);
     return {
       version: 1,
-      layoutRev: 2,
+      layoutRev: LAYOUT_REV,
       cards: Array.isArray(raw.cards) ? raw.cards : [],
-      layout: (raw.layoutRev ?? 1) < 2 ? addImageToLayout(layout) : layout,
+      layout: (raw.layoutRev ?? 1) < LAYOUT_REV ? upgradeLayout(layout) : layout,
     };
   } catch (e: any) {
     if (e.code !== 'ENOENT') {
@@ -36,7 +36,7 @@ function load(): StoreFile {
       fs.copyFileSync(FILE, bad);
       console.error(`store.json could not be read (${e.message}); copied it to ${bad} and started empty.`);
     }
-    return { version: 1, layoutRev: 2, cards: [], layout: normalizeLayout(undefined) };
+    return { version: 1, layoutRev: LAYOUT_REV, cards: [], layout: normalizeLayout(undefined) };
   }
 }
 

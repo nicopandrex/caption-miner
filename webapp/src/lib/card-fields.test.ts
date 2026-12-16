@@ -87,7 +87,7 @@ test('default layout: front is the blank with its hint; back has word, pinyin, a
     assert.ok(back.includes(part), part);
   }
   assert.ok(!back.includes('cm-source'), 'empty Source is skipped');
-  assert.ok(!back.includes('cm-meaning'), 'Meaning is not on the default back');
+  assert.ok(back.includes('cm-meaning">x'), 'the word meaning is on the default back');
   assert.equal(layoutProblem(DEFAULT_LAYOUT), null);
   assert.match(layoutProblem({ ...DEFAULT_LAYOUT, front: ['Word'] })!, /front must include/);
 });
@@ -118,15 +118,25 @@ test('a single word hint takes its first few senses, kept short', async () => {
   assert.equal(firstSenses(['CL:個|个[ge4]', 'to begin']), 'to begin');
 });
 
-test('layouts saved before pictures: the untouched default gains the picture', async () => {
-  const { addImageToLayout, IMAGE_CSS } = await import('./layout.ts');
-  const old = { ...DEFAULT_LAYOUT, front: ['Text'], back: ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'], css: '.card {}' } as typeof DEFAULT_LAYOUT;
-  const up = addImageToLayout(old);
-  assert.deepEqual(up.front, ['Image', 'Text']);
-  assert.equal(up.back[0], 'Image');
-  assert.ok(up.css.includes(IMAGE_CSS.trim()));
+test('layouts saved at earlier revisions: an untouched default becomes the current one', async () => {
+  const { upgradeLayout, IMAGE_CSS, MEANING_CSS } = await import('./layout.ts');
+  const rev1 = { ...DEFAULT_LAYOUT, front: ['Text'], back: ['Text', 'Divider', 'Word', 'Pinyin', 'Audio', 'Translation', 'Source'], css: '.card {}' } as typeof DEFAULT_LAYOUT;
+  const rev2 = { ...rev1, front: ['Image', 'Text'], back: ['Image', ...rev1.back] } as typeof DEFAULT_LAYOUT;
+  for (const old of [rev1, rev2]) {
+    const up = upgradeLayout(old);
+    assert.deepEqual(up.front, DEFAULT_LAYOUT.front);
+    assert.deepEqual(up.back, DEFAULT_LAYOUT.back);
+    assert.ok(up.css.includes(IMAGE_CSS.trim()) && up.css.includes(MEANING_CSS.trim()));
+    assert.equal(upgradeLayout(up).css, up.css);
+  }
   // A layout the user changed keeps its blocks (and only gains the CSS).
-  const mine = { ...old, front: ['Text', 'Translation'] } as typeof DEFAULT_LAYOUT;
-  assert.deepEqual(addImageToLayout(mine).front, ['Text', 'Translation']);
-  assert.equal(addImageToLayout(up).css, up.css);
+  const mine = { ...rev1, front: ['Text', 'Translation'] } as typeof DEFAULT_LAYOUT;
+  assert.deepEqual(upgradeLayout(mine).front, ['Text', 'Translation']);
+  assert.deepEqual(upgradeLayout(mine).back, rev1.back);
+});
+
+test('meaning text round-trips between field HTML and the edit box', async () => {
+  const { htmlToText, textToHtml } = await import('./card-fields.ts');
+  assert.equal(htmlToText('cut to the chase<br><small>话: speech &amp; talk</small>'), 'cut to the chase\n话: speech & talk');
+  assert.equal(textToHtml('to like\n<b>x</b>'), 'to like<br>&lt;b&gt;x&lt;/b&gt;');
 });
